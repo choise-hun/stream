@@ -287,16 +287,23 @@ const actions = {
 const pc = new Set(['command','multi','multiSwitch','random','website','hotkeySwitch'])
 const gridDefaults = {phone:[4,6],tablet:[8,4],desktop:[8,4]}
 const profiles = ['Studio One','FL Studio','VS Code']
+const gitCommands = ['최신화','config 저장']
+const dawCommands = ['재생','정지','녹음','메트로놈','루프']
+const commandsFor = (profile) => profile === 'VS Code' ? gitCommands : dawCommands
 const confirmed = {edit:'A',use:'A'}
 const view = {width:1150,edit:'A',use:'A',scenario:'pair'}
 const deviceOf = (width) => width === 390 ? 'phone' : width === 768 ? 'tablet' : 'desktop'
-const sampleKey = (label,type='command',symbol=actions[type][1],extra={}) => ({label,type,symbol,...extra})
-function samplePage(profile) {
+function sampleKey(label,type='command',symbol=actions[type][1],extra={}) {
+  const key = {label,type,symbol}
+  if (type === 'command') key.cid = label
+  return {...key,...extra}
+}
+function samplePage(profile,pageId) {
   return profile === 'VS Code'
-    ? [sampleKey('최신화','command','command',{git:true}),sampleKey('config 저장','command','save',{confirm:true,git:true}),sampleKey('페이지 이동','page')]
+    ? [sampleKey('최신화'),sampleKey('config 저장','command','save'),sampleKey('페이지 이동','page','page',{pageId})]
     : [sampleKey('재생','command','play'),sampleKey('정지','command','stop'),sampleKey('녹음','command','record'),
        sampleKey('믹싱','folder'),sampleKey('메트로놈'),sampleKey('타이머','timer'),sampleKey('밝기','brightness'),sampleKey('잠자기','sleep'),
-       sampleKey('루프'),sampleKey('페이지 이동','page'),sampleKey('페이지 표시기','pageIndicator'),sampleKey('작업 전환','profile')]
+       sampleKey('루프'),sampleKey('페이지 이동','page','page',{pageId}),sampleKey('페이지 표시기','pageIndicator'),sampleKey('작업 전환','profile')]
 }
 function createState(width, options={}) {
   const device = deviceOf(width)
@@ -309,14 +316,18 @@ function current(s) {
   const key = s.profile + '/' + s.device
   if (!s.layouts[key]) {
     const [cols,rows] = gridDefaults[s.device]
-    s.layouts[key] = {cols,rows,page:0,folderSlots:[sampleKey('믹서 열기'),sampleKey('타이머','timer')],
-      pages:[{name:'1페이지',slots:samplePage(s.profile)},{name:'2페이지',slots:[sampleKey('처음으로','page'),sampleKey('페이지 표시기','pageIndicator')]}]}
+    s.layouts[key] = {cols,rows,page:0,nextPageId:3,folderSlots:[sampleKey('믹서 열기'),sampleKey('타이머','timer')],
+      pages:[{id:'1',name:'1페이지',slots:samplePage(s.profile,'2')},
+        {id:'2',name:'2페이지',slots:[sampleKey('처음으로','page','page',{pageId:'1'}),sampleKey('페이지 표시기','pageIndicator')]}]}
   }
   return s.layouts[key]
 }
 function slots(s) {
   const layout = current(s)
   return s.folder ? layout.folderSlots : layout.pages[layout.page].slots
+}
+function nextPageId(layout) {
+  return layout.pages[(layout.page+1)%layout.pages.length].id
 }
 const stateNames = {
   pair:'연결 전',offline:'에이전트 끊김',empty:'빈 페이지',missing:'연결 안 된 명령',
@@ -358,21 +369,21 @@ function actionList(s) {
 function field(label, input) {
   return `<label>${label}${input}</label>`
 }
-function fieldSelect(name, values, selected) {
+function fieldSelect(name, values, selected, labelFor = (value)=>value) {
   return `<select data-field="${name}">${values.map((value)=>
-    `<option${String(value) === String(selected) ? ' selected' : ''}>${esc(value)}</option>`).join('')}</select>`
+    `<option value="${esc(value)}"${String(value) === String(selected) ? ' selected' : ''}>${esc(labelFor(value))}</option>`).join('')}</select>`
 }
 function actionFields(key,s) {
-  const values = current(s).pages.map((page)=>page.name)
+  const pageNames = new Map(current(s).pages.map((page)=>[page.id,page.name]))
   const input = (prop,type,value,extra='') => `<input type="${type}" data-field="${prop}" value="${esc(value)}" ${extra}>`
-  const commands = s.profile === 'VS Code' ? ['최신화','config 저장'] : ['재생','정지','녹음','메트로놈','루프']
+  const commands = commandsFor(s.profile)
   const command = (name) => fieldSelect(name,commands,key[name] || key.label)
   const grouped = (name, label) => field(label, `<textarea data-field="${name}" rows="2" placeholder="등록된 동작 목록">${esc(key[name] || '')}</textarea>`)
   const controls = {
     command:()=>field('명령',command('cid'))+(s.profile === 'VS Code' ? field('저장소',fieldSelect('repoId',['config','streamdeckstyle'],key.repoId || 'config')) : ''),
     folder:()=>field('폴더',input('folderId','text',key.folderId || key.label)),
     profile:()=>field('전환할 프로파일',fieldSelect('profileId',profiles,key.profileId || 'FL Studio')),
-    page:()=>field('이동할 페이지',fieldSelect('pageId',values,key.pageId || values[1] || values[0])),
+    page:()=>field('이동할 페이지',fieldSelect('pageId',Array.from(pageNames.keys()),key.pageId,(id)=>pageNames.get(id))),
     pageIndicator:()=>'<p>현재 페이지 번호를 표시합니다.</p>',
     multi:()=>grouped('steps','실행 순서'),
     multiSwitch:()=>grouped('first','첫 번째 묶음')+grouped('second','두 번째 묶음'),
@@ -540,7 +551,10 @@ function save(s, redraw) {
   },480)
 }
 function put(s,id,i,redraw) {
-  slots(s)[i] = sampleKey(actions[id][0],id)
+  const key = sampleKey(actions[id][0],id)
+  if (id === 'command') key.cid = commandsFor(s.profile)[0]
+  if (id === 'page') key.pageId = nextPageId(current(s))
+  slots(s)[i] = key
   s.selection = i
   s.pick = null
   s.undo = null
@@ -552,7 +566,9 @@ function execute(s,i,redraw,confirmedRun=false) {
   const key = slots(s)[i]
   if (!key || key.missing || (s.offline && pc.has(key.type)) || s.run[i]?.[0] === 'busy' || key.type === 'pageIndicator') return
   const layout = current(s)
-  if (key.confirm && !confirmedRun) {
+  const isGit = key.type === 'command' && s.profile === 'VS Code' && gitCommands.includes(key.cid)
+  const needsConfirmation = isGit && key.cid === 'config 저장'
+  if (needsConfirmation && !confirmedRun) {
     s.modal = {type:'confirm',i,back:`[data-act="key"][data-i="${i}"]`}
     s.focus = '.dialog [data-act="close"]'
   } else if (key.type === 'folder') {
@@ -560,10 +576,14 @@ function execute(s,i,redraw,confirmedRun=false) {
     s.folder = true
     s.focus = '[data-act="folder-back"]'
   } else if (key.type === 'page') {
-    const destination = layout.pages.findIndex((page)=>page.name===key.pageId)
-    layout.page = destination >= 0 ? destination : (layout.page+1)%layout.pages.length
-    resetFocus(s)
-    s.focus = '[aria-current="page"]'
+    const destination = layout.pages.findIndex((page)=>page.id === key.pageId)
+    if (destination < 0) {
+      s.run[i] = ['failure','이동할 페이지를 찾을 수 없어요.']
+    } else {
+      layout.page = destination
+      resetFocus(s)
+      s.focus = '[aria-current="page"]'
+    }
   } else if (key.type === 'profile') {
     s.profile = key.profileId || profiles[(profiles.indexOf(s.profile)+1)%profiles.length]
     current(s).page = 0
@@ -580,13 +600,13 @@ function execute(s,i,redraw,confirmedRun=false) {
     s.run[i] = ['success',previous === '타이머 진행 중' ? '일시정지' : '타이머 진행 중']
   } else {
     const runId = s.runId
-    if (key.git) s.run[i] = ['busy','1/3 · 작업 확인 중']
+    if (isGit) s.run[i] = ['busy','1/3 · 작업 확인 중']
     else s.run[i] = ['busy','']
     const update = (status, message) => {
       if (s.runId === runId) {s.run[i] = [status,message];redraw()}
     }
-    window.setTimeout(()=>update('busy',key.git ? '2/3 · 원격 이력 확인 중' : '처리 중'),1000)
-    window.setTimeout(()=>update('success',key.confirm ? 'config 변경을 원격에 저장했어요.' : key.git ? '원격 이력 확인을 마쳤어요.' : '실행됨'),1850)
+    window.setTimeout(()=>update('busy',isGit ? '2/3 · 원격 이력 확인 중' : '처리 중'),1000)
+    window.setTimeout(()=>update('success',needsConfirmation ? 'config 변경을 원격에 저장했어요.' : isGit ? '원격 이력 확인을 마쳤어요.' : '실행됨'),1850)
   }
   redraw()
 }
@@ -598,6 +618,7 @@ function keyClick(s,i,redraw) {
     const destination = boardSlots[i] || null
     boardSlots[i] = boardSlots[origin]
     boardSlots[origin] = destination
+    if (s.undo?.i === i) s.undo = null
     s.selection = i
     s.move = null
     setPanel(s,'settings')
@@ -658,7 +679,7 @@ function install(target,state,readVariants) {
       page:()=>{layout.page=i;resetFocus(s)},
       'add-page':()=>{
         if (layout.pages.length >= 50) return
-        layout.pages.push({name:`${layout.pages.length+1}페이지`,slots:[]})
+        layout.pages.push({id:String(layout.nextPageId++),name:`${layout.pages.length+1}페이지`,slots:[]})
         layout.page=layout.pages.length-1
         resetFocus(s)
         s.focus='[aria-current="page"]'
@@ -668,7 +689,8 @@ function install(target,state,readVariants) {
       reconnect:()=>{s.offline=false;s.focus='[data-act="toggle"]'},
       retry:()=>{s.save='';s.focus='[data-act="toggle"]';save(s,redraw)},
       load:()=>{
-        layout.pages[layout.page].slots=samplePage(s.profile)
+        layout.pages[layout.page].slots=samplePage(s.profile,nextPageId(layout))
+        s.undo=null
         s.save=''
         s.focus='[data-act="toggle"]'
       },
@@ -687,7 +709,13 @@ function install(target,state,readVariants) {
         save(s,redraw)
       },
       'delete-page':()=>{
+        const pageId=layout.pages[layout.page].id
         layout.pages.splice(layout.page,1)
+        for (const boardSlots of [...layout.pages.map((page)=>page.slots),layout.folderSlots]) {
+          boardSlots.forEach((key,index)=>{
+            if (key?.type === 'page' && key.pageId === pageId) boardSlots[index]=null
+          })
+        }
         layout.page=Math.max(0,layout.page-1)
         resetFocus(s)
         closeModal(s,'[aria-current="page"]')
