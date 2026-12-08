@@ -56,7 +56,7 @@ function pressKey(combo) {
     return Promise.resolve();
   }
   const args = lines.flatMap((l) => ["-e", l]);
-  queue = queue.then(
+  const execution = queue.then(
     () =>
       new Promise((resolve, reject) =>
         execFile("osascript", args, { timeout: 5000 }, (err, _o, stderr) =>
@@ -64,7 +64,18 @@ function pressKey(combo) {
         )
       )
   );
-  return queue;
+  // 다음 키 입력은 직전 실행의 성공 여부와 무관하게 순서를 기다린다.
+  queue = execution.then(() => undefined, () => undefined);
+  return execution;
+}
+
+function readLayout() {
+  try {
+    return fs.readFileSync(LAYOUT, "utf8");
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  }
 }
 
 function readBody(req) {
@@ -95,19 +106,39 @@ const MIME = {
 };
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, "http://x");
   try {
+    let url;
+    try {
+      url = new URL(req.url, "http://x");
+    } catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      return send(res, 400, { ok: false, error: "잘못된 요청 URL" });
+    }
     if (url.pathname === "/api/plugins" && req.method === "GET") {
       return send(res, 200, loadMapping());
     }
     if (url.pathname === "/api/layout" && req.method === "GET") {
-      if (!fs.existsSync(LAYOUT)) return send(res, 200, null);
-      return send(res, 200, fs.readFileSync(LAYOUT, "utf8"));
+      return send(res, 200, readLayout());
     }
     if (url.pathname === "/api/layout" && req.method === "PUT") {
-      const layout = await readBody(req);
+      const patch = await readBody(req);
+      const devices = Object.keys(patch ?? {});
+      const [device] = devices;
+      const layout = patch?.[device];
+      if (devices.length !== 1 || !["phone", "tablet"].includes(device) ||
+          !Number.isFinite(layout?.cols) || !Number.isFinite(layout?.rows) ||
+          !Array.isArray(layout?.pages) || !layout.pages.length ||
+          !layout.pages.every((page) => Array.isArray(page?.slots))) {
+        return send(res, 400, { ok: false, error: "기기 한 종류의 올바른 배치를 보내세요" });
+      }
+      // 본문을 받은 후 읽기·병합·교체를 동기 수행해 다른 요청이 중간에 끼어들지 않는다.
+      const saved = JSON.parse(readLayout()) || {};
+      const layouts = saved.pages ? {} : saved; // 이전 단일 배치는 처음 저장한 기기가 승계한다.
+      layouts[device] = layout;
       fs.mkdirSync(DATA, { recursive: true });
-      fs.writeFileSync(LAYOUT, JSON.stringify(layout, null, 1));
+      const pending = LAYOUT + ".tmp";
+      fs.writeFileSync(pending, JSON.stringify(layouts, null, 1));
+      fs.renameSync(pending, LAYOUT);
       return send(res, 200, { ok: true });
     }
     if (url.pathname === "/api/press" && req.method === "POST") {

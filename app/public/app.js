@@ -24,7 +24,6 @@ const shortName = (n) => n
 
 let plugins = [];            // mapping.json
 let byCid = new Map();
-let store = {};              // 서버에 저장되는 전체: { phone: layout, tablet: layout }
 let layout = null;           // 이 기기 종류의 배치 { cols, rows, pages: [{ name, slots: [{cid,label}|null] }] }
 // 폰과 태블릿은 화면 크기가 달라 배치를 따로 저장합니다
 const DEVICE = Math.min(screen.width, screen.height) < 600 ? "phone" : "tablet";
@@ -52,7 +51,7 @@ let saveTimer;
 function saveLayout() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    api("/api/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(store) })
+    api("/api/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [DEVICE]: layout }) })
       .then(() => setStatus(true))
       .catch(() => { setStatus(false); toast("저장 실패: 서버 연결을 확인하세요"); });
   }, 300);
@@ -293,13 +292,12 @@ $("#grid").addEventListener("touchend", (e) => {
 (async function init() {
   try {
     plugins = await api("/api/plugins");
-    store = (await api("/api/layout")) || {};
-    if (store.pages) store = { [DEVICE]: store }; // 예전 형식
-    layout = store[DEVICE] || (store[DEVICE] = defaultLayout());
+    const saved = await api("/api/layout");
+    layout = (saved?.pages ? saved : saved?.[DEVICE]) || defaultLayout();
     setStatus(true);
   } catch (e) {
     setStatus(false);
-    layout = store[DEVICE] = defaultLayout();
+    layout = defaultLayout();
     toast("서버에 연결할 수 없습니다", 4000);
   }
   byCid = new Map(plugins.map((p) => [p.cid, p]));

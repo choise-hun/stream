@@ -32,6 +32,7 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       backend: ${{ steps.diff.outputs.backend }}
       node: ${{ steps.stack.outputs.node }}
+      native-node: ${{ steps.stack.outputs.native-node }}
       gradle: ${{ steps.stack.outputs.gradle }}
     steps:
       - uses: actions/checkout@v5
@@ -40,6 +41,7 @@ jobs:
       - id: stack
         run: |
           if [ -f package.json ]; then echo "node=true" >> "$GITHUB_OUTPUT"; else echo "node=false" >> "$GITHUB_OUTPUT"; fi
+          if [ ! -f package.json ] && [ -f app/server.js ]; then echo "native-node=true" >> "$GITHUB_OUTPUT"; else echo "native-node=false" >> "$GITHUB_OUTPUT"; fi
           if [ -f gradlew ]; then echo "gradle=true" >> "$GITHUB_OUTPUT"; else echo "gradle=false" >> "$GITHUB_OUTPUT"; fi
       - id: diff
         env:
@@ -81,7 +83,7 @@ jobs:
   test:
     name: Test (Node ${{ matrix.node }})
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.node == 'true'
+    if: needs.changes.outputs.code == 'true' && (needs.changes.outputs.node == 'true' || needs.changes.outputs.native-node == 'true')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -93,10 +95,15 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
+          cache: ${{ needs.changes.outputs.node == 'true' && 'npm' || '' }}
       - run: npm ci
+        if: needs.changes.outputs.node == 'true'
       - run: npm run build --if-present
+        if: needs.changes.outputs.node == 'true'
       - run: npm test
+        if: needs.changes.outputs.node == 'true'
+      - run: node --test test/*.test.js
+        if: needs.changes.outputs.native-node == 'true'
 
   # E2E와 레이아웃 spec(test/e2e/layout/). 러너 apt 장애를 피하려고 브라우저가 든 공식 이미지에서 16샤드 병렬로 돌린다
   # (GitHub 무료 계정 동시 실행 상한 20개 이내: 16 + test 1~2 + kotlin 1 <= 19)
