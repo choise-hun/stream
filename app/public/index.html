@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0a0b">
+<title>DAW Deck</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <span class="brand-name">DAW Deck</span>
+    <span id="pageName" class="page-name"></span>
+  </div>
+  <div class="bar-actions">
+    <span id="status" class="status" title="서버 연결 상태"></span>
+    <button id="editBtn" class="icon-btn" aria-label="편집">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </div>
+</header>
+
+<div id="editBar" class="edit-bar" hidden>
+  <button id="autoBtn" class="chip accent">회사별 자동 배치</button>
+  <button id="addPageBtn" class="chip">페이지 추가</button>
+  <button id="renamePageBtn" class="chip">이름 변경</button>
+  <button id="delPageBtn" class="chip danger">페이지 삭제</button>
+  <span class="grid-size">
+    <label>열 <input id="colsInput" type="number" min="2" max="10"></label>
+    <label>행 <input id="rowsInput" type="number" min="2" max="10"></label>
+  </span>
+</div>
+
+<main id="stage" class="stage">
+  <div class="deck"><div id="grid" class="grid"></div></div>
+</main>
+
+<footer class="pager">
+  <button id="prevBtn" class="pager-arrow" aria-label="이전 페이지">‹</button>
+  <div id="dots" class="dots"></div>
+  <button id="nextBtn" class="pager-arrow" aria-label="다음 페이지">›</button>
+</footer>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-grip"></div>
+    <div class="sheet-head">
+      <input id="search" type="search" placeholder="플러그인 검색" autocomplete="off">
+      <button id="sheetClose" class="chip">닫기</button>
+    </div>
+    <div class="sheet-tools">
+      <input id="labelInput" type="text" placeholder="버튼 이름 (비우면 플러그인 이름)">
+      <button id="clearBtn" class="chip danger">비우기</button>
+    </div>
+    <ul id="results" class="results"></ul>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
