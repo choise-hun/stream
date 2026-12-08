@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V1-A2 · 버튼판 시안</title>
+<style id="tokens">
+:root {
+  color-scheme: light;
+  --bg:#ECEEF0; --surface:#F1F4F7; --cream:#EDF0F3; --surface2:#DCE0E5;
+  --line:#C7CCD3; --ink:#1D1D1F; --muted:#61656C; --accent:var(--ink);
+  --accent-ink:var(--surface); --fill1:#E64D01; --fill2:#7F93A8; --fill3:#8BA1A8;
+  --good:#2F6B3A; --bad:#B3261E; --sleep:#000000; --seam-hairline:#CBCDCF;
+  --relief-bottom-mid:#BCBFC4; --shadow-ambient:rgba(24,28,36,.11);
+  --scrim:rgba(29,29,31,.44); --select-bg:color-mix(in srgb,var(--fill2) 12%,transparent);
+  --radius-block:3px; --radius-card:0px;
+  --font-body:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --font-display:"Archivo",var(--font-body);
+  --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*, *::before, *::after {box-sizing:border-box}
+body {margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.5}
+h1,h2,h3,p {margin:0}
+h1,h2,h3 {font-family:var(--font-display);line-height:1.25}
+h1 {font-size:32px;font-weight:700}
+h2 {font-size:24px;font-weight:300}
+h3 {font-size:18px;font-weight:700}
+button,input,select,textarea {font:inherit;color:inherit;max-width:100%;min-width:0}
+button,input,select,textarea,.button {min-height:40px;border:1px solid var(--line);border-radius:var(--radius-block);background:var(--surface);padding:0 10px}
+textarea {padding-block:6px;resize:vertical}
+button,.button {cursor:pointer}
+a {color:inherit;text-underline-offset:3px}
+button:hover:not(:disabled),select:hover {border-color:var(--ink)}
+button:disabled {opacity:.4;cursor:default}
+:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+[hidden] {display:none!important}
+.primary {background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700;min-height:48px}
+.meta {font-family:var(--font-mono);font-size:12px;font-weight:500;letter-spacing:.08em;color:var(--muted)}
+.row {display:flex;align-items:center;gap:8px;min-width:0}
+.wrap {flex-wrap:wrap}
+.icon {width:18px;height:18px;display:inline-block;vertical-align:middle;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.iconbtn {display:inline-grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:1px solid transparent;background:transparent}
+.iconbtn:hover:not(:disabled) {background:var(--surface2);border-color:transparent}
+</style>
+<style id="board-style">
+.deck {position:relative;container-type:inline-size;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-card);isolation:isolate}
+.bar {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar strong,.panel h3 {overflow-wrap:anywhere}
+.bar .group {display:flex;align-items:center;gap:2px;min-width:0}
+.bar .edit-controls {display:flex;align-items:center;gap:4px;min-width:0;margin-right:auto}
+.bar .bar-actions {margin-left:auto}
+.bar select {max-width:100%}
+.bar .profile,.bar [data-control=profile] {font-size:16px;font-weight:700}
+.app-layout {display:grid;grid-template-columns:minmax(0,1fr)}
+.is-edit .app-layout {grid-template-columns:var(--sidebar,264px) minmax(0,1fr)}
+.tablet {--sidebar:228px}
+.desktop {--sidebar:264px}
+.phone {--sidebar:138px}
+.palette {background:var(--surface);border-right:1px solid var(--line);min-width:0}
+.panel {display:grid;gap:12px;padding:14px}
+.panel + .panel {border-top:1px solid var(--line)}
+.panel-title {display:flex;align-items:center;gap:8px;justify-content:space-between}
+.panel h3 {font-size:16px}
+.panel p,.panel label {font-size:13px}
+.panel label {display:grid;gap:4px}
+.panel select,.panel input,.panel textarea {width:100%}
+.actions {display:grid;gap:3px;max-height:220px;overflow:auto;padding:3px}
+.actions button {display:flex;align-items:center;gap:7px;text-align:left;overflow-wrap:anywhere;padding:4px 8px;font-size:13px}
+.actions button[aria-pressed=true],.segments button[aria-pressed=true] {background:var(--select-bg);border-color:var(--accent);font-weight:700}
+.segments {display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.segments button {padding:0 4px;font-size:13px}
+.disclosure {width:100%;padding:4px 0;border-color:transparent;text-align:left;font-weight:700}
+.work {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;min-width:0}
+.work[data-place=bottom] .pages {order:2;border-top:1px solid var(--line);border-bottom:0}
+.work[data-place=bottom] .surface {order:1}
+.work[data-place=rail] {grid-template-columns:56px minmax(0,1fr)}
+.work[data-place=rail] .pages {display:flex;flex-direction:column;align-items:center;border-right:1px solid var(--line);border-bottom:0;padding:12px 4px}
+.work[data-place=rail] .page-list {display:grid;justify-content:center;max-height:296px;overflow:auto}
+.pages {display:flex;align-items:center;gap:4px;min-width:0;background:var(--cream);border-bottom:1px solid var(--line);padding:4px 12px}
+.page-list {display:flex;gap:4px;min-width:0;overflow:auto;scrollbar-width:none;padding:3px}
+.page-list::-webkit-scrollbar {display:none}
+.page-list button {flex:none;min-width:40px;font-family:var(--font-mono);font-size:13px;background:transparent}
+.page-list [aria-current=page] {font-weight:700;border-color:var(--accent);background:var(--surface);box-shadow:inset 0 -2px var(--fill1)}
+.surface {min-width:0;padding:16px}
+.keys {display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:8px}
+.key {display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;text-align:left;min-width:0;min-height:110px;padding:10px;background:var(--surface);overflow-wrap:anywhere;font-size:13px;line-height:1.25;box-shadow:0 1px var(--relief-bottom-mid),0 3px 8px var(--shadow-ambient)}
+.key .icon {width:23px;height:23px}
+.key .key-copy {display:grid;gap:4px;width:100%}
+.key .key-state {font-size:12px}
+.key.empty {align-items:center;justify-content:center;background:transparent;border-style:dashed;box-shadow:none;color:var(--muted)}
+.key.empty:disabled {opacity:1}
+.key[aria-pressed=true] {border-color:var(--accent);outline:1px solid var(--accent);background:var(--select-bg)}
+.key[data-run=success] .key-state,.positive {color:var(--good)}
+.key[data-run=failure] .key-state,.negative {color:var(--bad)}
+.key[data-run=busy] {border-color:var(--muted)}
+.key[data-run=busy][aria-disabled=true] {cursor:wait}
+.key[aria-disabled=true] {cursor:default}
+.is-edit .key {min-height:84px}
+.instruction,.notice {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;font-size:13px}
+.notice {justify-content:space-between;border:1px solid var(--line);background:var(--surface);padding:8px 12px}
+.save-status {display:grid;gap:6px;font-size:13px}
+.save-status:empty,.panel:has(> .save-status:empty) {display:none}
+.save-status button {justify-self:start}
+.pairing {display:grid;gap:12px;max-width:420px;margin:0 auto;padding:48px 20px}
+.pairing form,.pairing label {display:grid;gap:8px}
+.overlay {position:absolute;inset:0;z-index:3;display:grid;place-items:start center;padding:80px 12px 12px;background:var(--scrim)}
+.dialog {display:grid;gap:12px;width:min(100%,480px);padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-block);box-shadow:0 1px var(--relief-bottom-mid),0 6px 20px var(--shadow-ambient)}
+.dialog ul {padding-left:24px;margin:0;overflow-wrap:anywhere}
+.dialog label {display:grid;gap:4px}
+.dialog .foot {display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.menu-actions {display:grid;gap:6px}
+.menu-actions button {text-align:left}
+.reveal-sleep {position:absolute;inset:0;z-index:4;width:100%;border:0;background:var(--sleep);color:var(--surface)}
+.dim {position:absolute;inset:0;z-index:2;background:var(--sleep);opacity:.5;pointer-events:none}
+.tablet .key {min-height:94px}
+.tablet.is-edit .key {min-height:82px}
+.phone .key {min-height:72px;padding:7px}
+.phone.is-edit .key {min-height:55px;padding:4px}
+.phone.is-edit .key .icon {width:17px;height:17px}
+.phone .keys {gap:5px}
+.phone .surface {padding:10px}
+.phone .panel {padding:9px 7px}
+.phone .panel h3 {font-size:14px}
+.phone .bar {flex-wrap:wrap;padding:5px 8px}
+.phone .bar .edit-controls {flex:1 1 auto}
+.phone .bar .edit-controls select {padding-inline:4px}
+.phone .work[data-place=rail] {grid-template-columns:50px minmax(0,1fr)}
+.phone .pages {padding:4px 6px}
+.phone .actions {max-height:232px;padding:2px}
+.phone .actions button {gap:4px;padding:4px}
+.phone .actions .icon {width:15px;height:15px}
+.phone .segments {grid-template-columns:1fr}
+.phone .key-state {line-height:1.4}
+@container (max-width:800px) {
+  .deck button:not(.key),.deck input,.deck select,.bar button,.bar select,.palette button,.palette input,.palette select,.pages button,.surface button:not(.key),.dialog button,.pairing button {min-height:44px}
+  .iconbtn {width:44px;height:44px}
+}
+@container (max-width:570px) {
+  .tablet .app-layout,.desktop .app-layout {grid-template-columns:minmax(0,1fr)}
+  .tablet .palette,.desktop .palette {border-right:0;border-bottom:1px solid var(--line)}
+  .tablet .key,.desktop .key {min-height:64px;padding:3px}
+}
+@container (max-width:370px) {
+  .phone {--sidebar:124px}
+  .phone .bar .profile {font-size:14px}
+  .phone.is-edit .key .icon {width:15px;height:15px}
+}
+</style>
+<style>
+body {container-type:inline-size}
+.review {width:min(100% - 32px,1360px);margin:auto;padding:32px 0 56px}
+.intro {display:grid;gap:12px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.intro p,.explain {color:var(--muted);max-width:75ch}
+.links {display:flex;flex-wrap:wrap;gap:14px;font-size:13px}
+section.review-section {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:34px}
+.heading {display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 12px}
+.controls {display:flex;align-items:end;flex-wrap:wrap;gap:10px}
+.controls label {display:grid;gap:4px;font-size:13px}
+.preview {width:min(calc(100cqw),var(--preview-width,1150px));position:relative;left:50%;translate:-50% 0}
+.deck .bar [aria-label] {white-space:nowrap}
+.comparison {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.choice {min-width:0;display:grid;gap:10px;background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--line);padding:12px}
+.choice.recommended {border-top-color:var(--fill1)}
+.choice h3 {font-size:16px}
+.choice p {font-size:13px}
+.choice .tag {font-size:12px;color:var(--muted)}
+.choice .deck {margin:2px 0}
+.choice a,.choice > button {justify-self:start}
+.choice .flow {font-weight:700}
+.spec-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.spec-card {display:grid;align-content:start;gap:8px;padding:14px;background:var(--surface);border:1px solid var(--line)}
+.spec-card h3 {font-size:16px}
+.spec-card ul {margin:0;padding-left:20px}
+.spec-card li+li {margin-top:5px}
+#state-picker button[aria-pressed=true] {border-color:var(--accent);box-shadow:inset 0 -2px var(--fill1);font-weight:700}
+@media(max-width:1090px) {.comparison {grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}}
+@media(max-width:630px) {
+  .review {width:calc(100% - 20px);padding-top:18px}
+  .comparison,.spec-grid {grid-template-columns:1fr}
+  .choice {padding:8px}
+}
+</style>
+</head>
+<body>
+<main class="review">
+<header class="intro">
+  <span class="meta">STREAMDECKSTYLE · V1-A2</span>
+  <h1>버튼판 시안</h1>
+  <p>사이드바를 열어 동작을 배치하고, 접어서 같은 버튼을 실행해 보세요. 편집 구성과 사용 모드의 페이지 위치를 각각 고릅니다.</p>
+  <nav class="links" aria-label="시안 섹션">
+    <a href="#preview">직접 조작</a><a href="#edit-choice">편집 후보</a><a href="#use-choice">사용 후보</a><a href="#except">예외 상태</a><a href="#spec">명세</a>
+  </nav>
+</header>
+
+<section class="review-section" id="preview" aria-labelledby="preview-title">
+  <div class="heading"><h2 id="preview-title">직접 조작</h2><span class="meta" id="decision-label">확정 · 편집 A + 사용 A</span></div>
+  <div class="controls">
+    <label>렌더 폭<select id="width-picker"><option value="390">390px · 폰</option><option value="768">768px · 태블릿</option><option value="1150" selected>1150px · 데스크탑</option><option value="1280">1280px · 데스크탑</option></select></label>
+    <label>편집 사이드바<select id="edit-picker"></select></label>
+    <label>사용 모드<select id="use-picker"></select></label>
+    <button type="button" id="reset">조작 초기화</button>
+  </div>
+  <p class="explain">빈 칸을 누른 뒤 동작을 골라 보세요. 배치가 있는 칸에서는 자리 바꾸기와 비우기를 연습할 수 있습니다.</p>
+  <div class="preview" id="live-board"></div>
+</section>
+
+<section class="review-section" id="edit-choice" aria-labelledby="edit-title">
+  <div class="heading"><h2 id="edit-title">편집 사이드바</h2><span class="meta">① 동작 목록과 설정을 어떻게 배치할까요?</span></div>
+  <div class="comparison" id="edit-cards"></div>
+</section>
+
+<section class="review-section" id="use-choice" aria-labelledby="use-title">
+  <div class="heading"><h2 id="use-title">사용 모드</h2><span class="meta">② 페이지 줄을 어디에 둘까요?</span></div>
+  <div class="comparison" id="use-cards"></div>
+</section>
+
+<section class="review-section" id="except" aria-labelledby="except-title">
+  <h2 id="except-title">예외 상태</h2>
+  <div id="state-picker" class="row wrap" role="group" aria-label="예외 상태 전환"></div>
+  <div class="preview" id="state-board"></div>
+</section>
+
+<section class="review-section" id="spec" aria-labelledby="spec-title">
+  <h2 id="spec-title">명세</h2>
+  <div class="spec-grid">
+    <article class="spec-card"><h3>선택 기록</h3><p id="spec-decision">2026-12-08 사용자 결정 · 편집 A, 사용 A · 차선 없음 · 각 B·C 미채택</p><p>후보 선택 목록에서 미채택안을 다시 볼 수 있습니다.</p></article>
+    <article class="spec-card"><h3>폭·기본 격자 <span class="meta">승인 계약</span></h3><p>390px 폰 4×6, 768px 태블릿 8×4, 1150·1280px 데스크탑 8×4. 사이드바 138·228·264px은 시안 기본값입니다. 편집할 기기 종류는 현재 화면 폭과 별도로 고릅니다.</p></article>
+    <article class="spec-card"><h3>상호작용 <span class="meta">승인 계약</span></h3><ul>
+      <li>사이드바 펼치기 → 동작 먼저 또는 빈 칸 먼저 → 나머지를 고르면 배치 → 해당 동작 설정과 자동 저장 상태 확인.</li>
+      <li>배치된 칸 → 자리 바꾸기 → 목적지 칸. 비우면 즉시 반영하고 되돌리기를 제공합니다.</li>
+      <li>사이드바 접기 → 격자 확대 → 버튼 실행. 1초를 넘기면 키에서 처리 중을 보이고 같은 키의 연타를 막습니다. Git 결과 문구는 누른 키에 남습니다.</li>
+      <li>페이지 줄의 <b>+</b>는 편집 전용입니다. 페이지나 프로파일 관리는 각 <b>⋯</b>, 격자 크기와 연결 기기 관리는 설정에 있습니다.</li>
+    </ul></article>
+    <article class="spec-card"><h3>표면·문구 <span class="meta">기본값(AI)</span></h3><ul>
+      <li>redo 쿨 라이트 <code>#ECEEF0</code> 바탕, <code>#F1F4F7</code> 표면, 블록 3px, 카드 0px. 포인트 <code>#E64D01</code>은 현재 페이지의 밑줄에 사용합니다.</li>
+      <li>아이콘 컨트롤 40px, 폰·태블릿 44px 이상. 글자 12·13·14·16·18·24·32px. 실패·성공은 색과 문구로 구분합니다.</li>
+      <li>13개 동작과 설정의 원본은 V1-A1 §7입니다. 시안의 PC 동작·저장·페어링은 예시 데이터로 재현합니다.</li>
+    </ul></article>
+    <article class="spec-card"><h3>후보 근거</h3><p id="spec-sources"></p></article>
+  </div>
+</section>
+</main>
+<script>
+const $ = (selector) => document.querySelector(selector)
+const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]))
+const paths = {
+  panel:'M3 4h18v16H3z M10 4v16', pencil:'m4 16-1 5 5-1L20 8l-4-4z M14 6l4 4', more:'M5 12h.1 M12 12h.1 M19 12h.1',
+  settings:'M10 3h4l1 3 3 1 3 3v4l-3 3-3 1-1 3h-4l-1-3-3-1-3-3v-4l3-3 3-1z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  plus:'M12 5v14 M5 12h14', close:'m6 6 12 12 M18 6 6 18', back:'m14 5-7 7 7 7', play:'m7 4 13 8-13 8z',
+  stop:'M6 6h12v12H6z', record:'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0z',
+  folder:'M3 6h7l2 2h9v11H3z', clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M12 7v5l3 2',
+  switch:'M3 8h17m-4-4 4 4-4 4 M21 16H4m4-4-4 4 4 4',
+  list:'M6 6h14 M6 12h14 M6 18h14 M3 6h.1 M3 12h.1 M3 18h.1',
+  page:'M5 3h9l5 5v13H5z m9 0v5h5', grid:'M3 3h7v7H3z m11 0h7v7h-7z M3 14h7v7H3z m11 0h7v7h-7z',
+  layers:'m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5', shuffle:'M3 6h3l12 12h3 M17 14l4 4-4 4 M3 18h3l12-12h3 M17 2l4 4-4 4',
+  sun:'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2m10 10 2 2 M5 19l2-2 M19 5l-2 2',
+  moon:'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z', link:'M10 13l4-4 M8 16l-2 2a3 3 0 1 1-4-4l4-4a3 3 0 0 1 4 0 M16 8l2-2a3 3 0 1 1 4 4l-4 4a3 3 0 0 1-4 0',
+  command:'m4 6 6 6-6 6 M12 18h8', save:'M4 4h14l2 2v14H4z M8 4v6h8V4 M8 20v-6h8v6'
+}
+const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"></path></svg>`
+const btn = (name, text, act, extra='') => `<button class="iconbtn" type="button" aria-label="${text}" title="${text}" data-act="${act}" ${extra}>${icon(name)}</button>`
+const source = {
+  split:['Apple HIG · Split views','https://developer.apple.com/design/human-interface-guidelines/split-views'],
+  tabs:['Apple HIG · Tab bars','https://developer.apple.com/design/human-interface-guidelines/tab-bars'],
+  side:['Apple HIG · Sidebars','https://developer.apple.com/design/human-interface-guidelines/sidebars'],
+  tool:['Apple HIG · Toolbars','https://developer.apple.com/design/human-interface-guidelines/toolbars'],
+  grid:['Apple 단축어 · 격자 배치','https://support.apple.com/en-ca/guide/shortcuts/apd873475724/ios']
+}
+const variants = {
+  edit: [
+    ['A','목록과 설정 한눈에','동작 목록과 선택한 칸의 설정을 왼쪽에 동시에 둡니다.','빈 칸 → 타이머 → 시간 설정','두 영역을 바로 오갈 수 있습니다. 작은 폭에서는 목록을 스크롤합니다.','split','배치 결과와 설정이 같은 시야에 있어 연속 편집이 빠릅니다.'],
+    ['B','동작·설정 탭','왼쪽에 동작과 설정 중 하나를 보여 줍니다. 배치하면 설정 탭을 엽니다.','빈 칸 → 타이머 → 설정 탭 자동 전환','한 영역에 높이를 집중할 수 있습니다. 목록으로 돌아갈 때 탭을 누릅니다.','tabs'],
+    ['C','선택에 맞춰 펼침','동작과 설정을 접이식 구역으로 둡니다. 빈 칸은 동작, 찬 칸은 설정부터 펼칩니다.','빈 칸 → 동작 펼침 → 타이머 → 설정 펼침','다른 구역 제목이 남습니다. 두 구역의 내용을 함께 보려면 펼쳐야 합니다.','side']
+  ],
+  use: [
+    ['A','격자 위 페이지 줄','프로파일 아래에 페이지 번호를 한 줄로 둡니다. 편집할 때도 같은 위치에서 찾습니다.','사이드바 접기 → 2페이지 → 버튼 실행','페이지를 빨리 찾을 수 있습니다. 폰에서는 상단까지 손을 뻗습니다.','tool','모드가 바뀌어도 페이지 위치가 일정하고 8열 격자 폭을 모두 씁니다.'],
+    ['B','격자 아래 페이지 줄','버튼을 먼저 보여 주고, 페이지 번호는 격자 바로 아래에 둡니다.','사이드바 접기 → 격자 아래 2페이지 → 버튼 실행','폰에서 페이지에 닿기 쉽습니다. 키가 길게 쌓이면 스크롤이 필요합니다.','tabs'],
+    ['C','격자 왼쪽 페이지 줄','페이지 번호를 세로로 두고, 바뀐 페이지의 격자를 오른쪽에 보여 줍니다.','사이드바 접기 → 왼쪽 2페이지 → 버튼 실행','페이지와 키를 나란히 볼 수 있습니다. 페이지 줄이 격자 폭 일부를 차지합니다.','split']
+  ]
+}
+const actions = {
+  command:['명령 실행','command'], folder:['폴더 생성','folder'], profile:['프로필 전환','switch'],
+  page:['페이지로 이동','page'], pageIndicator:['페이지 표시기','grid'], multi:['다중 동작','layers'],
+  multiSwitch:['다중 동작 스위치','switch'], random:['무작위 동작','shuffle'], timer:['타이머','clock'],
+  brightness:['밝기','sun'], sleep:['잠자기','moon'], website:['웹사이트','link'], hotkeySwitch:['단축키 전환','switch']
+}
+const pc = new Set(['command','multi','multiSwitch','random','website','hotkeySwitch'])
+const gridDefaults = {phone:[4,6],tablet:[8,4],desktop:[8,4]}
+const profiles = ['Studio One','FL Studio','VS Code']
+const confirmed = {edit:'A',use:'A'}
+const view = {width:1150,edit:'A',use:'A',scenario:'pair'}
+const deviceOf = (width) => width === 390 ? 'phone' : width === 768 ? 'tablet' : 'desktop'
+const sampleKey = (label,type='command',symbol=actions[type][1],extra={}) => ({label,type,symbol,...extra})
+function samplePage(profile) {
+  return profile === 'VS Code'
+    ? [sampleKey('최신화','command','command',{git:true}),sampleKey('config 저장','command','save',{confirm:true,git:true}),sampleKey('페이지 이동','page')]
+    : [sampleKey('재생','command','play'),sampleKey('정지','command','stop'),sampleKey('녹음','command','record'),
+       sampleKey('믹싱','folder'),sampleKey('메트로놈'),sampleKey('타이머','timer'),sampleKey('밝기','brightness'),sampleKey('잠자기','sleep'),
+       sampleKey('루프'),sampleKey('페이지 이동','page'),sampleKey('페이지 표시기','pageIndicator'),sampleKey('작업 전환','profile')]
+}
+function createState(width, options={}) {
+  const device = deviceOf(width)
+  const state = {width,device,profile:'Studio One',layouts:{},editing:true,selection:null,pick:null,move:null,
+    panel:'actions',open:{actions:true,settings:false},save:'',undo:null,offline:false,modal:null,run:{},runId:0,
+    folder:false,sleep:false,dim:false,message:'',...options}
+  return state
+}
+function current(s) {
+  const key = s.profile + '/' + s.device
+  if (!s.layouts[key]) {
+    const [cols,rows] = gridDefaults[s.device]
+    s.layouts[key] = {cols,rows,page:0,folderSlots:[sampleKey('믹서 열기'),sampleKey('타이머','timer')],
+      pages:[{name:'1페이지',slots:samplePage(s.profile)},{name:'2페이지',slots:[sampleKey('처음으로','page'),sampleKey('페이지 표시기','pageIndicator')]}]}
+  }
+  return s.layouts[key]
+}
+function slots(s) {
+  const layout = current(s)
+  return s.folder ? layout.folderSlots : layout.pages[layout.page].slots
+}
+const stateNames = {
+  pair:'연결 전',offline:'에이전트 끊김',empty:'빈 페이지',missing:'연결 안 된 명령',
+  saving:'저장 중',saved:'저장됨',saveFail:'저장 실패',conflict:'저장 충돌',busy:'처리 중·연타',
+  success:'실행 성공',failure:'실행 실패',foreground:'대상 앱이 앞에 없음',
+  confirm:'config 저장 확인',git:'Git 진행',delete:'삭제 확인',sleep:'잠자기'
+}
+function scenario(name) {
+  const s = createState(view.width,{editing:['empty','saving','saved','saveFail','conflict','delete'].includes(name)})
+  if (name === 'empty') current(s).pages[0].slots = []
+  if (name === 'offline') s.offline = true
+  if (name === 'missing') slots(s)[0] = {...slots(s)[0],missing:true}
+  if (['saving','saved','saveFail','conflict'].includes(name)) {
+    s.selection = 0
+    s.panel = 'settings'
+    s.open.settings = true
+    slots(s)[0] = {...slots(s)[0],label:'재생 / 정지'}
+    s.save = {saving:'saving',saved:'saved',saveFail:'error',conflict:'conflict'}[name]
+  }
+  const results = {
+    busy:['busy','처리 중'], success:['success','실행됨'], failure:['failure','실행 실패'],
+    foreground:['failure','키를 보내지 않았어요. Studio One을 앞으로 가져오세요.'],
+    git:['busy','2/3 · 원격 이력 확인 중']
+  }
+  if (name === 'pair') s.pair = true
+  if (['confirm','git'].includes(name)) s.profile = 'VS Code'
+  if (results[name]) s.run[0] = results[name]
+  if (name === 'confirm') s.modal = {type:'confirm',i:1}
+  if (name === 'delete') s.modal = {type:'delete-page'}
+  if (name === 'sleep') s.sleep = true
+  return s
+}
+function actionList(s) {
+  return `<div class="actions">${Object.entries(actions).filter(([id]) =>
+    (s.profile !== 'VS Code' || id !== 'hotkeySwitch') && (!s.folder || id !== 'folder')
+  ).map(([id,[label,symbol]]) =>
+    `<button type="button" data-act="action" data-type="${id}" aria-pressed="${s.pick === id}">${icon(symbol)}<span>${label}</span></button>`).join('')}</div>`
+}
+function field(label, input) {
+  return `<label>${label}${input}</label>`
+}
+function fieldSelect(name, values, selected) {
+  return `<select data-field="${name}">${values.map((value)=>
+    `<option${String(value) === String(selected) ? ' selected' : ''}>${esc(value)}</option>`).join('')}</select>`
+}
+function actionFields(key,s) {
+  const values = current(s).pages.map((page)=>page.name)
+  const input = (prop,type,value,extra='') => `<input type="${type}" data-field="${prop}" value="${esc(value)}" ${extra}>`
+  const commands = s.profile === 'VS Code' ? ['최신화','config 저장'] : ['재생','정지','녹음','메트로놈','루프']
+  const command = (name) => fieldSelect(name,commands,key[name] || key.label)
+  const grouped = (name, label) => field(label, `<textarea data-field="${name}" rows="2" placeholder="등록된 동작 목록">${esc(key[name] || '')}</textarea>`)
+  const controls = {
+    command:()=>field('명령',command('cid'))+(s.profile === 'VS Code' ? field('저장소',fieldSelect('repoId',['config','streamdeckstyle'],key.repoId || 'config')) : ''),
+    folder:()=>field('폴더',input('folderId','text',key.folderId || key.label)),
+    profile:()=>field('전환할 프로파일',fieldSelect('profileId',profiles,key.profileId || 'FL Studio')),
+    page:()=>field('이동할 페이지',fieldSelect('pageId',values,key.pageId || values[1] || values[0])),
+    pageIndicator:()=>'<p>현재 페이지 번호를 표시합니다.</p>',
+    multi:()=>grouped('steps','실행 순서'),
+    multiSwitch:()=>grouped('first','첫 번째 묶음')+grouped('second','두 번째 묶음'),
+    random:()=>grouped('choices','무작위 후보'),
+    timer:()=>field('시간(초)',input('seconds','number',key.seconds || 60,'min="1" max="86400"')),
+    brightness:()=>field('밝기',fieldSelect('level',[100,75,50,25],key.level || 50)),
+    sleep:()=>'<p>다시 누르면 화면을 깨웁니다.</p>',
+    website:()=>field('주소',input('url','url',key.url || 'https://example.com','maxlength="2048"')),
+    hotkeySwitch:()=>field('첫 번째 명령',command('firstCid'))+field('두 번째 명령',command('secondCid'))
+  }
+  return controls[key.type]()
+}
+function saveStatus(s) {
+  const content = {
+    saving:'저장 중…',saved:'저장됨',error:'<span class="negative">저장에 실패했어요. 편집 내용은 남아 있어요.</span><button type="button" data-act="retry">다시 저장</button>',
+    conflict:'<span class="negative">다른 화면에서 먼저 저장했어요.</span><button type="button" data-act="load">최신 배치 불러오기</button><button type="button" data-act="reapply">내 편집 다시 적용</button>'
+  }
+  return `<div class="save-status" aria-live="polite">${content[s.save] || ''}</div>`
+}
+function refreshSaveStatus(target, state) {
+  const output = target.querySelector('.save-status')
+  if (!output) return
+  const template = document.createElement('template')
+  template.innerHTML = saveStatus(state)
+  output.innerHTML = template.content.firstElementChild.innerHTML
+}
+function settings(s) {
+  if (s.selection === null) return '<p>설정할 키를 고르세요.</p>'
+  const key = slots(s)[s.selection]
+  if (!key) return '<p>동작을 고르면 이 칸에 배치합니다.</p>'
+  return `<p>${s.selection+1}번 칸 · ${actions[key.type][0]}</p>
+    ${field('버튼 이름',`<input data-field="label" maxlength="40" value="${esc(key.label)}">`)}
+    ${actionFields(key,s)}
+    <div class="row wrap"><button type="button" data-act="move">자리 바꾸기</button><button type="button" data-act="clear">비우기</button>${key.type === 'folder' ? '<button type="button" data-act="open-modal" data-id="delete-folder">폴더 삭제</button>' : ''}</div>`
+}
+function palette(s, variant) {
+  const actionMarkup = actionList(s)
+  const settingMarkup = settings(s)
+  const panel = (id,title,content) => {
+    if (variant === 'C') return `<section class="panel"><button class="disclosure" type="button" data-act="disclosure" data-id="${id}" aria-expanded="${s.open[id]}">${s.open[id] ? '−' : '+'} ${title}</button>${s.open[id] ? content : ''}</section>`
+    return `<section class="panel"><h3>${title}</h3>${content}</section>`
+  }
+  let content = panel('actions','동작',actionMarkup)+panel('settings','버튼 설정',settingMarkup)
+  if (variant === 'B') {
+    content = `<div class="panel"><div class="segments" aria-label="사이드바 보기" role="group">
+      <button type="button" data-act="tab" data-id="actions" aria-pressed="${s.panel === 'actions'}">동작</button>
+      <button type="button" data-act="tab" data-id="settings" aria-pressed="${s.panel === 'settings'}">설정</button></div>
+      ${s.panel === 'actions' ? actionMarkup : settingMarkup}</div>`
+  }
+  return `<aside class="palette" aria-label="편집 사이드바">${content}<div class="panel">${saveStatus(s)}</div></aside>`
+}
+function keyMarkup(s,i) {
+  const key = slots(s)[i]
+  const selection = s.editing ? `aria-pressed="${s.selection === i}"` : ''
+  if (!key) return `<button class="key empty" type="button" data-act="key" data-i="${i}" aria-label="${i+1}번 빈 칸" ${selection} ${s.editing ? '' : 'disabled'}>${s.editing ? icon('plus') : ''}</button>`
+  const result = s.run[i]
+  const disabled = !s.editing && (result?.[0] === 'busy' || key.missing || (s.offline && pc.has(key.type)) || key.type === 'pageIndicator')
+  const layout = current(s)
+  const label = !s.editing && key.type === 'pageIndicator' ? `${layout.page+1} / ${layout.pages.length}` : key.label || actions[key.type][0]
+  const status = key.missing ? '연결 안 됨 · 명령을 찾을 수 없어요' : (s.offline && pc.has(key.type)) ? 'PC 연결 끊김' : result?.[1]
+  return `<button class="key" type="button" data-act="key" data-i="${i}" ${selection} ${disabled ? 'aria-disabled="true"' : ''} ${result ? `data-run="${result[0]}"` : ''}>
+    ${icon(key.symbol)}<span class="key-copy"><strong>${esc(label)}</strong>${status ? `<span class="key-state" role="status">${esc(status)}</span>` : ''}</span></button>`
+}
+function pages(s) {
+  const layout = current(s)
+  return `<nav class="pages" aria-label="페이지">${s.folder ?
+    btn('back','폴더에서 돌아가기','folder-back') :
+    `<div class="page-list">${layout.pages.map((page,i)=>`<button type="button" title="${esc(page.name)}" aria-label="${esc(page.name)}" data-act="page" data-i="${i}" ${i === layout.page ? 'aria-current="page"' : ''}>${String(i+1).padStart(2,'0')}</button>`).join('')}</div>
+    ${s.editing ? btn('plus','페이지 추가','add-page')+btn('more','페이지 더 보기','page-menu') : ''}`
+  }</nav>`
+}
+function pairing(s) {
+  return `<main class="pairing"><h2>PC에 연결</h2><p>PC에서 에이전트를 열어 콘솔에 표시된 6자리 코드를 확인하세요.</p>
+    <form data-pair><label>연결 코드<input aria-describedby="pair-message" name="code" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>
+    <button class="primary">연결</button></form><p id="pair-message" role="status">${esc(s.message || '시안에서 쓸 예시 코드 123456')}</p></main>`
+}
+function modal(s) {
+  if (!s.modal) return ''
+  const type = s.modal.type
+  const page = current(s).pages[current(s).page]
+  const menu = (entries) => `<div class="menu-actions">${entries.map(([label,id])=>`<button type="button" data-act="open-modal" data-id="${id}">${label}</button>`).join('')}</div>`
+  const confirm = (label, act, disabled=false) => `<div class="foot"><button type="button" class="primary" data-act="${act}" ${disabled ? 'disabled' : ''}>${label}</button></div>`
+  const dialogs = {
+    confirm:['config 변경을 원격에 저장할까요?','<ul><li>project-template/AGENTS.md</li><li>project-template/scripts/init-project.sh</li></ul><p>이 파일의 변경을 커밋하고 원격 저장소에 올립니다.</p>'+confirm('원격에 저장','confirm-run')],
+    'page-menu':['페이지 관리',menu([['페이지 이름 변경','rename-page'],['페이지 삭제','delete-page'],['회사별 자동 배치','auto-layout']])],
+    'profile-menu':['프로파일 관리',menu([['불러오기','profile-import'],['내보내기','profile-export'],['이름 변경','rename-profile'],['삭제','delete-profile']])],
+    'rename-page':['페이지 이름 변경',field('페이지 이름',`<input name="rename" maxlength="40" value="${esc(page.name)}">`)+confirm('이름 변경','rename-page')],
+    'delete-page':['페이지를 삭제할까요?',`<p>${esc(page.name)}와 이 페이지의 버튼 ${page.slots.filter(Boolean).length}개를 지웁니다. 이 페이지를 가리키는 버튼도 비웁니다.</p>`+confirm('페이지 삭제','delete-page',current(s).pages.length===1)],
+    'delete-folder':['폴더를 삭제할까요?',`<p>폴더 안의 버튼 ${current(s).folderSlots.filter(Boolean).length}개도 지웁니다.</p>`+confirm('폴더 삭제','delete-folder')],
+    'delete-profile':['프로파일을 삭제할까요?',`<p>${esc(s.profile)}의 배치와 페이지를 지웁니다.</p>`+confirm('프로파일 삭제','close')],
+    'rename-profile':['프로파일 이름 변경',field('프로파일 이름',`<input maxlength="40" value="${esc(s.profile)}">`)+confirm('이름 변경','close')],
+    'auto-layout':['회사별 자동 배치',field('회사',fieldSelect('vendor',['Studio One','FL Studio'],s.profile))+confirm('배치 적용','close')],
+    'profile-import':['프로파일 불러오기',field('프로파일 파일','<input type="file" accept=".json,application/json">')],
+    'profile-export':['프로파일 내보내기','<p>이 프로파일을 파일로 내보냅니다.</p>'+confirm('내보내기','close')],
+    settings:['설정',field('열',`<input name="cols" type="number" min="2" max="10" value="${current(s).cols}">`)+field('행',`<input name="rows" type="number" min="2" max="10" value="${current(s).rows}">`)+'<p>연결된 기기 · 이 브라우저</p>'+confirm('격자 크기 적용','resize')]
+  }
+  const [title,contents] = dialogs[type]
+  return `<div class="overlay"><section class="dialog" role="dialog" aria-modal="true" aria-label="${title}"><div class="panel-title"><h3>${title}</h3>${btn('close','닫기','close')}</div>${contents}</section></div>`
+}
+function deck(s, edit, use) {
+  const layout = current(s)
+  const place = s.editing ? 'top' : {A:'top',B:'bottom',C:'rail'}[use]
+  const top = `<header class="bar"${s.modal || s.sleep ? ' inert' : ''}>
+    <div class="group">${btn(s.editing ? 'panel' : 'pencil',s.editing ? '사이드바 접기 · 사용 모드' : '사이드바 펼치기 · 편집 모드','toggle',`aria-expanded="${s.editing}"`)}
+    ${s.editing ? '' : `<strong class="profile">${esc(s.profile)}</strong>`}</div>
+    ${s.editing ? `<div class="edit-controls">
+      <select aria-label="프로파일 전환" data-control="profile">${profiles.map((value)=>`<option${value === s.profile ? ' selected' : ''}>${value}</option>`).join('')}</select>
+      <select aria-label="편집할 기기 종류" data-control="device">${Object.entries({phone:'폰',tablet:'태블릿',desktop:'데스크탑'}).map(([id,name])=>`<option value="${id}"${id===s.device ? ' selected' : ''}>${name}</option>`).join('')}</select></div><div class="group bar-actions">${btn('more','프로파일 더 보기','profile-menu')}${btn('settings','설정','settings')}</div>` : ''}</header>`
+  const notice = s.offline ? '<div class="notice"><span class="negative">에이전트에 연결되지 않았어요.</span><button type="button" data-act="reconnect">다시 연결</button></div>' : ''
+  const hint = s.move !== null ? '옮길 자리를 고르세요.' : s.pick ? '동작을 넣을 빈 칸을 고르세요.' : !slots(s).some(Boolean) ? (s.editing ? '빈 칸을 누르고 첫 동작을 고르세요.' : '사이드바를 열어 첫 동작을 넣으세요.') : ''
+  const feedback = s.undo ? '<div class="notice" role="status">비웠어요 <button type="button" data-act="undo">되돌리기</button></div>' : ''
+  const body = `<div class="surface">${notice}${hint ? `<p class="instruction" role="status">${hint}</p>` : ''}${feedback}
+    <div class="keys" style="--cols:${layout.cols}" aria-label="버튼 격자">${Array.from({length:layout.cols*layout.rows},(_,i)=>keyMarkup(s,i)).join('')}</div></div>`
+  const pageStrip = pages(s)
+  const work = `<div class="work" data-place="${place}">${place === 'bottom' ? body+pageStrip : pageStrip+body}</div>`
+  return `<div class="deck ${deviceOf(s.width)} ${s.editing ? 'is-edit' : ''}">${s.pair ? pairing(s) : top+
+    `<div class="app-layout"${s.modal || s.sleep ? ' inert' : ''}>${s.editing ? palette(s,edit) : ''}${work}</div>`+modal(s)+
+    (s.sleep ? '<button class="reveal-sleep" type="button" data-act="wake">눌러서 깨우기</button>' : s.dim ? `<div class="dim" style="opacity:${s.dim}" aria-hidden="true"></div>` : '')}</div>`
+}
+let live = createState(view.width,{selection:4})
+let example = scenario(view.scenario)
+function render(target,s,edit,use) {
+  const active = document.activeElement
+  const previous = target.contains(active) && active.dataset.act
+    ? {act:active.dataset.act,id:active.dataset.id,i:active.dataset.i,type:active.dataset.type} : null
+  const actionScroll = target.querySelector('.actions')?.scrollTop || 0
+  target.innerHTML = deck(s,edit,use)
+  if (target.querySelector('.actions')) target.querySelector('.actions').scrollTop = actionScroll
+  if (s.focus) {
+    target.querySelector(s.focus)?.focus({preventScroll:true})
+    s.focus = ''
+  } else if (previous) {
+    Array.from(target.querySelectorAll('[data-act]')).find((el)=>
+      Object.entries(previous).every(([key,value])=>el.dataset[key] === value))?.focus({preventScroll:true})
+  }
+}
+function renderLive() {
+  for (const [id,state] of [['live-board',live],['state-board',example]]) {
+    const target = document.getElementById(id)
+    target.style.setProperty('--preview-width',view.width+'px')
+    render(target,state,view.edit,view.use)
+  }
+}
+function setPanel(s,id) {
+  s.panel = id
+  s.open = {actions:id === 'actions',settings:id === 'settings'}
+}
+function resetFocus(s) {
+  s.selection = null
+  s.pick = null
+  s.move = null
+  s.undo = null
+  s.run = {}
+  s.runId += 1
+  s.folder = false
+  setPanel(s,'actions')
+}
+function save(s, redraw) {
+  if (s.save === 'conflict' || s.save === 'error') {redraw();return}
+  s.save = 'saving'
+  const version = s.saveVersion = (s.saveVersion || 0) + 1
+  redraw()
+  window.setTimeout(()=>{
+    if (s.saveVersion === version && s.save === 'saving') {s.save='saved';redraw(true)}
+  },480)
+}
+function put(s,id,i,redraw) {
+  slots(s)[i] = sampleKey(actions[id][0],id)
+  s.selection = i
+  s.pick = null
+  s.undo = null
+  setPanel(s,'settings')
+  s.focus = '[data-field="label"]'
+  save(s,redraw)
+}
+function execute(s,i,redraw,confirmedRun=false) {
+  const key = slots(s)[i]
+  if (!key || key.missing || (s.offline && pc.has(key.type)) || s.run[i]?.[0] === 'busy' || key.type === 'pageIndicator') return
+  const layout = current(s)
+  if (key.confirm && !confirmedRun) {
+    s.modal = {type:'confirm',i,back:`[data-act="key"][data-i="${i}"]`}
+    s.focus = '.dialog [data-act="close"]'
+  } else if (key.type === 'folder') {
+    resetFocus(s)
+    s.folder = true
+    s.focus = '[data-act="folder-back"]'
+  } else if (key.type === 'page') {
+    const destination = layout.pages.findIndex((page)=>page.name===key.pageId)
+    layout.page = destination >= 0 ? destination : (layout.page+1)%layout.pages.length
+    resetFocus(s)
+    s.focus = '[aria-current="page"]'
+  } else if (key.type === 'profile') {
+    s.profile = key.profileId || profiles[(profiles.indexOf(s.profile)+1)%profiles.length]
+    current(s).page = 0
+    resetFocus(s)
+    s.focus = '[data-act="toggle"]'
+  } else if (key.type === 'sleep') {
+    s.sleep = true
+    s.wakeIndex = i
+    s.focus = '[data-act="wake"]'
+  } else if (key.type === 'brightness') {
+    s.dim = 1 - Number(key.level || (s.dim ? 100 : 50))/100
+  } else if (key.type === 'timer') {
+    const previous = s.run[i]?.[1]
+    s.run[i] = ['success',previous === '타이머 진행 중' ? '일시정지' : '타이머 진행 중']
+  } else {
+    const runId = s.runId
+    if (key.git) s.run[i] = ['busy','1/3 · 작업 확인 중']
+    else s.run[i] = ['busy','']
+    const update = (status, message) => {
+      if (s.runId === runId) {s.run[i] = [status,message];redraw()}
+    }
+    window.setTimeout(()=>update('busy',key.git ? '2/3 · 원격 이력 확인 중' : '처리 중'),1000)
+    window.setTimeout(()=>update('success',key.confirm ? 'config 변경을 원격에 저장했어요.' : key.git ? '원격 이력 확인을 마쳤어요.' : '실행됨'),1850)
+  }
+  redraw()
+}
+function keyClick(s,i,redraw) {
+  if (!s.editing) {execute(s,i,redraw);return}
+  const boardSlots = slots(s)
+  if (s.move !== null && s.move !== i) {
+    const origin = s.move
+    const destination = boardSlots[i] || null
+    boardSlots[i] = boardSlots[origin]
+    boardSlots[origin] = destination
+    s.selection = i
+    s.move = null
+    setPanel(s,'settings')
+    save(s,redraw)
+    return
+  }
+  s.move = null
+  if (!boardSlots[i] && s.pick) {put(s,s.pick,i,redraw);return}
+  s.selection = i
+  setPanel(s,boardSlots[i] ? 'settings' : 'actions')
+  redraw()
+}
+function closeModal(s, fallback) {
+  s.focus = s.modal?.back || fallback || ''
+  s.modal = null
+}
+const mountedStates = new WeakMap()
+function install(target,state,readVariants) {
+  mountedStates.set(target,state)
+  const isCurrent = () => target.isConnected && mountedStates.get(target) === state
+  const redraw = (statusOnly = false) => {
+    if (!isCurrent()) return
+    if (statusOnly) refreshSaveStatus(target,state)
+    else render(target,state,...readVariants())
+  }
+  target.onclick = (event) => {
+    const button = event.target.closest('[data-act]')
+    if (!button) return
+    const s = state
+    const {act,id,type} = button.dataset
+    const i = Number(button.dataset.i)
+    const layout = current(s)
+    const perform = {
+      toggle:()=>{s.editing=!s.editing;s.move=null;s.pick=null;s.focus='[data-act="toggle"]'},
+      key:()=>keyClick(s,i,redraw),
+      action:()=>{
+        if (s.selection !== null && !slots(s)[s.selection]) put(s,type,s.selection,redraw)
+        else {s.pick=type;s.selection=null;redraw()}
+      },
+      tab:()=>{s.panel=id},
+      disclosure:()=>{s.open[id]=!s.open[id]},
+      move:()=>{s.move=s.selection;s.pick=null;s.focus=`[data-act="key"][data-i="${s.selection}"]`},
+      clear:()=>{
+        s.undo={i:s.selection,key:slots(s)[s.selection]}
+        slots(s)[s.selection]=null
+        setPanel(s,'actions')
+        s.focus='[data-act="undo"]'
+        save(s,redraw)
+      },
+      undo:()=>{
+        slots(s)[s.undo.i]=s.undo.key
+        s.selection=s.undo.i
+        s.undo=null
+        setPanel(s,'settings')
+        s.focus=`[data-act="key"][data-i="${s.selection}"]`
+        save(s,redraw)
+      },
+      page:()=>{layout.page=i;resetFocus(s)},
+      'add-page':()=>{
+        if (layout.pages.length >= 50) return
+        layout.pages.push({name:`${layout.pages.length+1}페이지`,slots:[]})
+        layout.page=layout.pages.length-1
+        resetFocus(s)
+        s.focus='[aria-current="page"]'
+        save(s,redraw)
+      },
+      'folder-back':()=>{resetFocus(s);s.focus='[aria-current="page"]'},
+      reconnect:()=>{s.offline=false;s.focus='[data-act="toggle"]'},
+      retry:()=>{s.save='';s.focus='[data-act="toggle"]';save(s,redraw)},
+      load:()=>{
+        layout.pages[layout.page].slots=samplePage(s.profile)
+        s.save=''
+        s.focus='[data-act="toggle"]'
+      },
+      reapply:()=>{s.save='';s.focus='[data-act="toggle"]';save(s,redraw)},
+      'page-menu':()=>{s.modal={type:act,back:'[data-act="page-menu"]'};s.focus='.dialog [data-act="close"]'},
+      'profile-menu':()=>{s.modal={type:act,back:'[data-act="profile-menu"]'};s.focus='.dialog [data-act="close"]'},
+      settings:()=>{s.modal={type:act,back:'[data-act="settings"]'};s.focus='.dialog [data-act="close"]'},
+      'open-modal':()=>{s.modal={type:id,back:s.modal?.back || '[data-act="toggle"]'};s.focus='.dialog [data-act="close"]'},
+      close:()=>closeModal(s,'[data-act="toggle"]'),
+      'confirm-run':()=>{const index=s.modal.i;closeModal(s);execute(s,index,redraw,true)},
+      'rename-page':()=>{
+        const name=target.querySelector('[name=rename]').value.trim()
+        if (!name) return
+        layout.pages[layout.page].name=name
+        closeModal(s)
+        save(s,redraw)
+      },
+      'delete-page':()=>{
+        layout.pages.splice(layout.page,1)
+        layout.page=Math.max(0,layout.page-1)
+        resetFocus(s)
+        closeModal(s,'[aria-current="page"]')
+        save(s,redraw)
+      },
+      'delete-folder':()=>{
+        slots(s)[s.selection]=null
+        layout.folderSlots=[]
+        closeModal(s)
+        setPanel(s,'actions')
+        save(s,redraw)
+      },
+      resize:()=>{
+        const fields=['cols','rows'].map((name)=>target.querySelector(`[name="${name}"]`))
+        if (fields.some((field)=>!field.reportValidity() || !field.value)) return
+        ;[layout.cols,layout.rows]=fields.map((field)=>Number(field.value))
+        closeModal(s)
+        save(s,redraw)
+      },
+      wake:()=>{s.sleep=false;s.focus=s.wakeIndex === undefined ? '[data-act="toggle"]' : `[data-act="key"][data-i="${s.wakeIndex}"]`}
+    }
+    if (!perform[act]) return
+    perform[act]()
+    const selfRenderingActions = ['key','action','clear','undo','add-page','retry','reapply','confirm-run','rename-page','delete-page','delete-folder','resize']
+    if (!selfRenderingActions.includes(act)) redraw()
+  }
+  target.onchange = (event) => {
+    const {control,field} = event.target.dataset
+    if (control) {
+      state[control] = event.target.value
+      resetFocus(state)
+      state.focus = `[data-control="${control}"]`
+      redraw()
+    }
+    if (field && state.editing && state.selection !== null && event.target.checkValidity()) {
+      const key = slots(state)[state.selection]
+      if (!key) return
+      key[field] = event.target.value
+      const refreshFieldState = () => {
+        if (!isCurrent()) return
+        const activeKey = target.querySelector(`.key[data-i="${state.selection}"] strong`)
+        if (activeKey) activeKey.textContent = key.label || actions[key.type][0]
+        refreshSaveStatus(target,state)
+      }
+      save(state,refreshFieldState)
+    }
+  }
+  target.onsubmit = (event) => {
+    if (!event.target.matches('[data-pair]')) return
+    event.preventDefault()
+    if (new FormData(event.target).get('code') === '123456') {
+      state.pair = false
+      state.focus = '[data-act="toggle"]'
+    } else {
+      state.message = '코드를 확인해 다시 입력하세요.'
+      state.focus = '[name=code]'
+    }
+    redraw()
+  }
+  target.onkeydown = (event) => {
+    if (!state.modal) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeModal(state,'[data-act="toggle"]')
+      redraw()
+    } else if (event.key === 'Tab') {
+      const items = Array.from(target.querySelectorAll('.dialog button:not(:disabled),.dialog input,.dialog select'))
+      const first=items[0], last=items[items.length-1]
+      if (event.shiftKey && document.activeElement===first) {event.preventDefault();last.focus()}
+      if (!event.shiftKey && document.activeElement===last) {event.preventDefault();first.focus()}
+    }
+  }
+  redraw()
+}
+function mount() {
+  install($('#live-board'),live,()=>[view.edit,view.use])
+  install($('#state-board'),example,()=>[view.edit,view.use])
+  renderLive()
+}
+function sourcesLink(id) {
+  const [label,url] = source[id]
+  return `<a href="${url}" target="_blank" rel="noreferrer">${label}</a>`
+}
+function initChoices() {
+  for (const [kind,list] of Object.entries(variants)) {
+    const picker = document.getElementById(kind+'-picker')
+    picker.innerHTML=list.map(([id,label])=>`<option value="${id}">${id} · ${label}</option>`).join('')
+    picker.value=confirmed[kind] || 'A'
+    picker.onchange=()=>{
+      view[kind]=picker.value
+      renderLive()
+    }
+    const container = document.getElementById(kind+'-cards')
+    container.innerHTML = list.map(([id,label,description,flow,trade,ref,recommend])=>`
+      <article class="choice ${recommend ? 'recommended' : ''}">
+        <h3>${id} · ${label} ${confirmed[kind] === id ? '<span class="tag">채택</span>' : '<span class="tag">미채택</span>'}</h3>
+        <p>${description}</p>
+        <div id="card-${kind}-${id}"></div>
+        <p class="flow">${flow}</p><p>${trade}</p>
+        ${recommend ? `<p><strong>추천 근거</strong> · ${recommend}</p>` : ''}<p>${sourcesLink(ref)}</p>
+        <button type="button" data-focus-kind="${kind}" data-focus-id="${id}">선택 화면에서 ${id} 보기</button>
+      </article>`).join('')
+    for (const [id] of list) {
+      const state=createState(390,{editing:kind==='edit',selection:kind==='edit' ? 4 : null, panel:'settings',open:{actions:false,settings:true}})
+      install(document.getElementById(`card-${kind}-${id}`),state,()=>kind==='edit' ? [id,'A'] : ['A',id])
+    }
+  }
+  $('#spec-sources').innerHTML = `편집 A·B·C · ${['split','tabs','side'].map(sourcesLink).join(' / ')}<br>
+    사용 A·B·C · ${['tool','tabs','split'].map(sourcesLink).join(' / ')}<br>키 격자 · ${sourcesLink('grid')}`
+}
+function stateButtons() {
+  $('#state-picker').innerHTML=Object.entries(stateNames).map(([id,name])=>
+    `<button type="button" data-scenario="${id}" aria-pressed="${id===view.scenario}">${name}</button>`).join('')
+}
+$('#state-picker').onclick = (event) => {
+  const button=event.target.closest('[data-scenario]')
+  if (!button) return
+  view.scenario=button.dataset.scenario
+  example=scenario(view.scenario)
+  for (const item of $('#state-picker').children) item.setAttribute('aria-pressed',String(item===button))
+  mount()
+}
+$('#width-picker').onchange = (event) => {
+  view.width=Number(event.target.value)
+  live.width=view.width
+  live.device=deviceOf(view.width)
+  resetFocus(live)
+  example=scenario(view.scenario)
+  mount()
+}
+$('#reset').onclick = () => {live=createState(view.width,{selection:4});mount()}
+document.addEventListener('click',(event)=>{
+  const choice=event.target.closest('[data-focus-kind]')
+  if (choice) {
+    const kind=choice.dataset.focusKind
+    view[kind]=choice.dataset.focusId
+    document.getElementById(kind+'-picker').value=view[kind]
+    live=createState(view.width,{editing:kind==='edit',selection:kind==='edit' ? 4 : null,panel:'settings',open:{actions:false,settings:true}})
+    mount()
+    document.getElementById(kind+'-picker').focus()
+  }
+})
+view.edit=confirmed.edit || 'A'
+view.use=confirmed.use || 'A'
+initChoices()
+stateButtons()
+mount()
+</script>
+</body>
+</html>
