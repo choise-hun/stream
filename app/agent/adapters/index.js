@@ -31,6 +31,7 @@ function createAdapters(deps) {
   function snapshot() {
     const owners = new Map();
     for (const id of ADAPTER_IDS) {
+      if (id === "vscode") continue; // 접두어로 소유권을 판정하므로 저장소 상태 조회가 필요 없다.
       for (const c of map.get(id).commands()) if (!owners.has(c.cid)) owners.set(c.cid, id);
     }
     return (cid) => {

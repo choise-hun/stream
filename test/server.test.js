@@ -7,6 +7,7 @@ const http = require('node:http');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const { Readable } = require('node:stream');
 const test = require('node:test');
@@ -969,14 +970,21 @@ test('C2b 저장소 목록은 repoId와 이름만 주고 경로는 주지 않으
   assert.deepEqual((await api('GET', '/repos')).json, { ok: true, repos: [] }, '파일이 없으면 빈 목록');
 
   const file = path.join(ctx.dataDir, 'repos.json');
-  const abs = path.resolve('/work/a');
+  const abs = path.join(ctx.dataDir, 'valid-repo');
+  const ordinary = path.join(ctx.dataDir, 'ordinary');
+  const nested = path.join(abs, 'nested');
+  fs.mkdirSync(nested, { recursive: true });
+  fs.mkdirSync(ordinary);
+  execFileSync('git', ['init', '-q'], { cwd: abs });
   fs.writeFileSync(file, JSON.stringify({ version: 1, repos: [
     { repoId: 'a', name: '첫째', path: abs }, { repoId: 'dup', name: 'x', path: abs }, { repoId: 'dup', name: 'y', path: abs },
     { repoId: 'rel', name: 'z', path: 'relative/path' }, { repoId: 'Bad Id', name: 'q', path: abs },
+    { repoId: 'missing', path: path.join(ctx.dataDir, 'missing') }, { repoId: 'plain', path: ordinary },
+    { repoId: 'nested', path: nested },
   ] }));
   const listed = await api('GET', '/repos');
   assert.deepEqual(listed.json.repos, [{ repoId: 'a', name: '첫째' }]);
-  assert.ok(!listed.text.includes('work'), '경로는 나가지 않는다');
+  assert.ok(!listed.text.includes('valid-repo'), '경로는 나가지 않는다');
 
   fs.writeFileSync(file, '{broken');
   const bad = await api('GET', '/repos');
@@ -1006,6 +1014,47 @@ test('C2b 웹사이트·묶음 버튼은 HTTP로 눌리고 열기와 키가 순�
   assert.equal(ctx.calls.length, 1, '키는 한 번');
 });
 
+test('DEF-004 새 URL은 정규화한 길이로 검사하고 기존 긴 URL은 읽고 실행하고 유지할 수 있다', async (t) => {
+  const { ctx, api, profileId } = await bootPaired(t);
+  const profilePath = `/profiles/${profileId}`;
+  const layoutsPath = `${profilePath}/layouts/phone`;
+  const raw = 'https://example.invalid/' + '가'.repeat(250);
+  const legacy = new URL(raw).href;
+  assert.ok(raw.length <= 2048 && legacy.length > 2048);
+  const button = (url) => ({ id: 'w', label: '', action: { type: 'website', url } });
+  const layout = phoneLayout([button(raw)]);
+  const rejected = await api('PUT', layoutsPath, { baseRevision: 1, layout });
+  assert.deepEqual([rejected.status, rejected.json.code], [400, 'INVALID_ACTION']);
+  const profileFile = path.join(ctx.dataDir, 'profiles', `${profileId}.json`);
+  const saved = JSON.parse(fs.readFileSync(profileFile, 'utf8'));
+  assert.equal(saved.layouts.phone.revision, 1);
+
+  const short = 'https://example.invalid/가';
+  const okay = await api('PUT', layoutsPath, { baseRevision: 1, layout: phoneLayout([button(short)]) });
+  assert.equal(okay.status, 200);
+  const roundtrip = (await api('GET', profilePath)).json.profile;
+  assert.equal(roundtrip.layouts.phone.pages[0].slots[0].action.url, new URL(short).href);
+  const exported = (await api('GET', `${profilePath}/export`)).json;
+  exported.profile.layouts.phone.pages[0].slots[0] = button(raw);
+  const rejectedImport = await api('POST', '/profiles/import', exported);
+  assert.deepEqual([rejectedImport.status, rejectedImport.json.code], [400, 'INVALID_ACTION']);
+
+  roundtrip.layouts.phone.pages[0].slots[0] = button(legacy);
+  fs.writeFileSync(profileFile, JSON.stringify(roundtrip));
+  const restored = await api('GET', profilePath);
+  assert.equal(restored.status, 200);
+  const legacyLayout = restored.json.profile.layouts.phone;
+  assert.equal(legacyLayout.pages[0].slots[0].action.url, legacy);
+  legacyLayout.pages[0].slots[0].label = '기존 링크';
+  const preserved = await api('PUT', layoutsPath, { baseRevision: 2, layout: legacyLayout });
+  assert.equal(preserved.status, 200);
+  const pressed = await api('POST', '/press', {
+    profileId, device: 'phone', buttonId: 'w', revision: preserved.json.revision, requestId: reqUuid(1),
+  });
+  assert.deepEqual(pressed.json, { ok: true, state: null });
+  assert.deepEqual(ctx.opened, [legacy]);
+});
+
 test('C2b VS Code 프로파일 만들기와 최신화 누르기: 202 runId → 실행 조회, 저장소 미선택은 409', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sds-c2b-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
@@ -1013,10 +1062,16 @@ test('C2b VS Code 프로파일 만들기와 최신화 누르기: 202 runId → �
   const repoDir = path.join(root, 'repo');
   fs.mkdirSync(configDir);
   fs.mkdirSync(repoDir);
+  execFileSync('git', ['init', '-q'], { cwd: repoDir });
   const bashPath = path.join(root, 'bash');
   fs.writeFileSync(bashPath, '');
   const gitCalls = [];
-  const gitExecFile = (file, args, options, cb) => { gitCalls.push({ file, args, cwd: options.cwd }); cb(null, '', ''); };
+  let configError;
+  const gitExecFile = (file, args, options, cb) => {
+    gitCalls.push({ file, args, cwd: options.cwd });
+    if (args[0] === 'rev-list') return cb(configError, '0\n', '');
+    cb(null, '', '');
+  };
   const ctx = await boot(t, { gitExecFile, configDir, bashPath });
   fs.mkdirSync(ctx.dataDir, { recursive: true });
   fs.writeFileSync(path.join(ctx.dataDir, 'repos.json'), JSON.stringify({ version: 1, repos: [{ repoId: 'main', name: '메인', path: repoDir }] }));
@@ -1051,4 +1106,21 @@ test('C2b VS Code 프로파일 만들기와 최신화 누르기: 202 runId → �
   assert.equal(noChange.status, 202);
   assert.deepEqual((await waitRun(api, noChange.json.runId)).message, '저장할 변경 없음');
   assert.deepEqual(gitCalls.map((c) => c.args[0]), ['status', 'rev-list'], '커밋·push는 하지 않는다');
+
+  fs.renameSync(repoDir, repoDir + '-moved');
+  const stale = await press('b1', saved.json.revision, 4);
+  assert.deepEqual([stale.status, stale.json.code], [409, 'COMMAND_UNAVAILABLE']);
+  assert.deepEqual((await api('GET', '/repos')).json, { ok: true, repos: [] });
+  const commands = await api('GET', '/commands?adapter=vscode');
+  assert.equal(commands.json.commands.find((c) => c.cid === 'vscode.sync-remote').available, false);
+  assert.equal(gitCalls.length, 2, '사용할 수 없는 저장소에서는 Git 작업을 시작하지 않는다');
+
+  configError = Object.assign(new Error('timeout fixture'), { killed: true, signal: 'SIGTERM' });
+  const timeout = await press('b2', saved.json.revision, 5);
+  assert.deepEqual([timeout.status, timeout.json.code], [504, 'EXECUTION_TIMEOUT']);
+  assert.match(timeout.json.error, /60초/);
+  configError = new Error('no upstream fixture');
+  const noUpstream = await press('b2', saved.json.revision, 6);
+  assert.deepEqual([noUpstream.status, noUpstream.json.code], [409, 'COMMAND_UNAVAILABLE']);
+  assert.match(noUpstream.json.error, /추적 브랜치/);
 });
