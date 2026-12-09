@@ -2,6 +2,9 @@
 // Git 실행기: execFile을 인자 배열로 부르고(셸 없음), 전용 대기열에서 한 번에 하나씩 실행하며,
 // 실행 기록(run)을 메모리에 둔다(명세 §8.2). VS Code 어댑터에 주입되고 다른 어댑터는 쓰지 않는다.
 const crypto = require("crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const { ApiError } = require("./http-guard");
 
 const STEP_TIMEOUT_MS = 60000;
@@ -20,6 +23,21 @@ function createGitRunner({ execFile, queue, now = Date.now, uuid = crypto.random
   const runs = new Map(); // id -> run
   const finishedAt = new Map(); // id -> 끝난 시각
   const active = new Map(); // key -> runId (대기 중이거나 실행 중)
+
+  // 명령 목록은 동기로 쓰인다. .git 표식이 있는 경로만 짧은 Git 조회로 확인한다.
+  function isWorkTree(cwd) {
+    if (!fs.existsSync(path.join(cwd, ".git"))) return false;
+    try {
+      const output = execFileSync("git", ["rev-parse", "--is-inside-work-tree", "--show-prefix"], {
+        cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0" }, timeout: 1000,
+        stdio: ["ignore", "pipe", "pipe"], windowsHide: true, encoding: "utf8",
+      });
+      return output.trim() === "true";
+    } catch (e) {
+      log.error("[git] 작업 트리를 확인하지 못했습니다:", e.code || e.status);
+      return false;
+    }
+  }
 
   // 파일·인자는 배열로만 넘긴다. 결과는 { stdout }, 실패하면 StepError(시간 초과면 EXECUTION_TIMEOUT).
   function exec(file, args, { cwd, label }) {
@@ -91,7 +109,7 @@ function createGitRunner({ execFile, queue, now = Date.now, uuid = crypto.random
   // 대기열에서 짧은 작업 하나를 실행하고 결과를 기다린다(확인 전 상태 조회용).
   const inQueue = (task) => queue.enqueue(task);
 
-  return { exec, start, finished, inQueue, isActive, get: (id) => { purge(); return runs.get(id) || null; } };
+  return { exec, start, finished, inQueue, isActive, isWorkTree, get: (id) => { purge(); return runs.get(id) || null; } };
 }
 
 module.exports = { createGitRunner, StepError, STEP_TIMEOUT_MS, MAX_WAITING };
