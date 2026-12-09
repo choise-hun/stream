@@ -10,6 +10,7 @@ const DEVICE_ONLY = ["folder", "profile", "page", "pageIndicator", "timer", "bri
 const bad = (m) => new ApiError(400, "INVALID_REQUEST", m);
 
 const unavailable = (m) => new ApiError(409, "COMMAND_UNAVAILABLE", m);
+const storedUrl = (url) => cleanUrl(url, { legacy: true });
 const OPEN_TIMEOUT_MS = 5000;
 const hashOf = (v) => crypto.createHash("sha1").update(JSON.stringify(v)).digest("hex");
 
@@ -74,14 +75,14 @@ function createPress({ store, adapters, keyQueue, openUrl, random = Math.random,
 
   function precheck(steps, adapter) {
     for (const s of steps) {
-      if (s.type === "website") cleanUrl(s.url); // 저장 뒤 파일이 바뀌었을 수 있어 다시 검사한다
+      if (s.type === "website") storedUrl(s.url); // 저장 뒤 파일이 바뀌었을 수 있어 다시 검사한다
       else if (s.type === "command") checkCommand(s.cid, adapter);
     }
   }
 
   const runStep = (s, r, adapter, direct) => {
     if (s.type === "delay") return sleep(s.ms, r.signal);
-    if (s.type === "website") return openUrl(cleanUrl(s.url));
+    if (s.type === "website") return openUrl(storedUrl(s.url));
     return adapters.get(adapter).execute(s.cid, { repoId: null, deviceId: r.deviceId, signal: r.signal, direct });
   };
 
@@ -107,7 +108,7 @@ function createPress({ store, adapters, keyQueue, openUrl, random = Math.random,
     const adapter = profile.adapter;
     switch (action.type) {
       case "website":
-        await openUrl(cleanUrl(action.url));
+        await openUrl(storedUrl(action.url));
         return pcDone();
       case "multi":
         precheck(action.steps, adapter);
