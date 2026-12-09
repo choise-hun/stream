@@ -13,7 +13,7 @@ const unavailable = (why) => new ApiError(409, "COMMAND_UNAVAILABLE", why);
 
 // 키 한 번을 대기열에 넣어 실행한다. 기존 POST /api/press와 어댑터가 같은 함수를 쓴다.
 function createKeyRunner({ injector, keyQueue, dryRun, log = console }) {
-  return function runKey(combo, signal) {
+  const check = (combo) => {
     if (dryRun) {
       if (!parseCombo(KEY_CODES, MODIFIERS, combo) && !parseCombo(WIN_VK, WIN_MODIFIERS, combo)) {
         throw unavailable("쓸 수 없는 키 조합입니다");
@@ -21,14 +21,24 @@ function createKeyRunner({ injector, keyQueue, dryRun, log = console }) {
     } else {
       injector.check(combo); // 이 PC에서 쓸 수 없는 조합은 대기열에 넣지 않고 409
     }
-    return keyQueue.enqueue(() => {
-      if (dryRun) {
-        log.log("[DRY_RUN]", combo);
-        return undefined;
-      }
-      return injector.press(combo);
-    }, { signal });
   };
+  const send = (combo) => {
+    if (dryRun) {
+      log.log("[DRY_RUN]", combo);
+      return undefined;
+    }
+    return injector.press(combo);
+  };
+  function runKey(combo, signal) {
+    check(combo);
+    return keyQueue.enqueue(() => send(combo), { signal });
+  }
+  // 이미 키 대기열 작업 안에서 도는 묶음이 쓴다. 대기열에 다시 넣으면 자기 자신을 기다려 멈춘다.
+  runKey.direct = (combo) => {
+    check(combo);
+    return send(combo);
+  };
+  return runKey;
 }
 
 function createStudioOneAdapter(deps) {
@@ -118,7 +128,7 @@ function createStudioOneAdapter(deps) {
       const e = resolve().get(cid);
       if (!e) throw unavailable("이 PC에 없는 명령입니다");
       if (!e.combo) throw unavailable(e.reason);
-      await runKey(e.combo, ctx.signal);
+      await (ctx.direct ? runKey.direct(e.combo) : runKey(e.combo, ctx.signal));
       return { kind: "done" };
     },
   };
