@@ -1,106 +1,691 @@
 'use strict';
+// V1-C1a 보안 코어: 실제 HTTP 서버를 임시 폴더·빈 포트로 띄워 검증한다(명세 §8).
+// 헤더(Host·Origin)를 마음대로 바꿔야 하므로 fetch 대신 node:http를 쓴다. OS 실행과 시각은 주입한다.
 
 const fs = require('node:fs');
+const http = require('node:http');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { EventEmitter } = require('node:events');
 const { Readable } = require('node:stream');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../app/server.js'), 'utf8');
+const { createAgent } = require('../app/server');
+const { createRegistry, createQueue, keyScript } = require('../app/agent/execution');
 
-function loadServer(t, { execFile, RequestURL = URL } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'streamdeckstyle-'));
-  t.after(() => fs.rmSync(root, { recursive: true }));
-  const mapping = path.join(root, 'mapping.json');
-  fs.writeFileSync(mapping, JSON.stringify([{ key: 'F19', name: 'Test' }]));
-  const layoutPath = path.join(root, 'data', 'layout.json');
-  let handler;
-  vm.runInNewContext(source, {
-    __dirname: root,
-    process: { env: { MAPPING: mapping } },
-    require(id) {
-      if (id === 'http') {
-        return { createServer(listener) { handler = listener; return { listen() {} }; } };
-      }
-      if (id === 'child_process' && execFile) return { execFile };
-      return require(id);
-    },
-    URL: RequestURL, TypeError, Buffer, console: { log() {}, error() {} },
-  });
+const T0 = Date.parse('2026-12-09T00:00:00Z');
+const noKeepAlive = new http.Agent({ keepAlive: false });
+const LAN_IP = '192.168.0.5';
 
-  async function request(method, url, data) {
-    const req = Readable.from(data === undefined ? [] : [JSON.stringify(data)]);
-    Object.assign(req, { method, url });
-    let status;
-    let body;
-    await handler(req, {
-      writeHead(code) { status = code; },
-      end(content) { body = JSON.parse(content); },
-    });
-    return { status, body };
-  }
-
-  return { request, layoutPath };
+function makeLog() {
+  const lines = [];
+  const add = (...a) => lines.push(a.map(String).join(' '));
+  return { lines, log: add, error: add };
 }
 
-test('키 실행 실패는 해당 요청에만 전달되고 대기 중인 다음 키가 실행된다', async (t) => {
-  const executions = [];
-  const { request } = loadServer(t, {
-    execFile(command, _args, _options, callback) {
-      assert.equal(command, 'osascript');
-      executions.push(callback);
-    },
+async function boot(t, opts = {}) {
+  const fresh = !opts.root;
+  const root = opts.root || fs.mkdtempSync(path.join(os.tmpdir(), 'streamdeckstyle-'));
+  if (fresh) t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+  const publicDir = path.join(root, 'public');
+  fs.mkdirSync(publicDir, { recursive: true });
+  if (fresh) fs.writeFileSync(path.join(publicDir, 'index.html'), 'INDEX');
+  const mappingPath = path.join(root, 'mapping.json');
+  if (opts.mapping || fresh) {
+    fs.writeFileSync(mappingPath, JSON.stringify(opts.mapping || [{ key: 'F19', name: 'Test', cid: 'test' }]));
+  }
+  const logger = makeLog();
+  const calls = [];
+  const clock = opts.clock || { now: T0 };
+  const agent = createAgent({
+    publicDir,
+    dataDir: path.join(root, 'data'),
+    mappingPath,
+    dawBundleId: 'com.test.daw',
+    dryRun: !!opts.dryRun,
+    execFile: opts.execFile || ((command, args, options, cb) => { calls.push({ command, args, options }); cb(null, '', ''); }),
+    now: () => clock.now,
+    networkInterfaces: () => ({
+      eth0: [{ family: 'IPv4', address: LAN_IP, internal: false }, { family: 'IPv6', address: 'fe80::1', internal: false }],
+      lo: [{ family: 'IPv4', address: '127.0.0.1', internal: true }],
+    }),
+    hostname: () => 'MyPC.local',
+    log: logger,
   });
-  const input = { key: 'F19' };
-  const first = request('POST', '/api/press', input);
-  const second = request('POST', '/api/press', input);
-  await new Promise(setImmediate);
-  assert.equal(executions.length, 1);
-  executions[0](new Error('test failure'), '', 'access denied');
-  assert.deepEqual(await first, { status: 500, body: { ok: false, error: 'access denied' } });
-  assert.equal(executions.length, 2);
-  executions[1](null, '', '');
-  assert.deepEqual(await second, { status: 200, body: { ok: true } });
-});
+  await new Promise((resolve) => agent.server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { agent.server.close(); agent.server.closeAllConnections(); });
+  return { agent, port: agent.server.address().port, root, dataDir: path.join(root, 'data'), publicDir, logger, calls, clock };
+}
 
-test('URL 파싱 실패는 400을 반환하고 다음 정상 요청을 처리한다', async (t) => {
-  const { request } = loadServer(t, {
-    RequestURL: class extends URL {
-      constructor(target, base) {
-        if (target === 'invalid-test-target') throw new TypeError('test URL parse error');
-        super(target, base);
-      }
-    },
+function call(port, { method = 'GET', path: target = '/', headers = {}, json, body, host, origin, cookie } = {}) {
+  const hostHeader = host !== undefined ? host : `127.0.0.1:${port}`;
+  const h = { Host: hostHeader, ...headers };
+  if (origin !== null && !['GET', 'HEAD'].includes(method)) h.Origin = origin !== undefined ? origin : `http://${hostHeader}`;
+  if (cookie) h.Cookie = cookie;
+  let payload = body;
+  if (json !== undefined) {
+    payload = JSON.stringify(json);
+    h['Content-Type'] = 'application/json';
+  }
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: target, headers: h, agent: noKeepAlive }, (res) => {
+      const parts = [];
+      res.on('data', (c) => parts.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(parts).toString('utf8');
+        resolve({ status: res.statusCode, headers: res.headers, text, get json() { return JSON.parse(text); } });
+      });
+      res.on('error', reject);
+    });
+    req.on('error', reject);
+    if (Array.isArray(payload)) payload.forEach((c) => req.write(c));
+    else if (payload !== undefined) req.write(payload);
+    req.end();
   });
-  assert.equal((await request('GET', 'invalid-test-target')).status, 400);
-  assert.deepEqual(await request('GET', '/api/layout'), { status: 200, body: null });
-});
+}
 
+async function until(condition) {
+  for (let i = 0; i < 50000; i += 1) {
+    if (condition()) return;
+    await new Promise(setImmediate);
+  }
+  assert.fail('기다리던 조건이 충족되지 않았습니다');
+}
+
+async function pairDevice(ctx, name = 'iPhone', currentCookie) {
+  const { code } = ctx.agent.issueStartupCode();
+  const r = await call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: { code, deviceName: name }, cookie: currentCookie });
+  assert.equal(r.status, 200, r.text);
+  return { cookie: r.headers['set-cookie'][0].split(';')[0], deviceId: r.json.deviceId, response: r };
+}
+
+const devicesFile = (ctx) => path.join(ctx.dataDir, 'devices.json');
+const layoutFile = (ctx) => path.join(ctx.dataDir, 'layout.json');
 const layout = (name) => ({ cols: 4, rows: 6, pages: [{ name, slots: [] }] });
+const wrongCode = (code) => (code === '000000' ? '000001' : '000000');
 
-test('폰과 태블릿의 저장이 겹쳐도 두 배치가 유지되고 전체 덮어쓰기는 거부한다', async (t) => {
-  const { request } = loadServer(t);
+// 서버를 거치지 않고 소켓 주소를 정해 요청을 흘려 넣는다(루프백이 아닌 상대 주소 재현).
+function fakeCall(ctx, { method, url, headers, remoteAddress }) {
+  return new Promise((resolve) => {
+    const req = Readable.from([]);
+    Object.assign(req, { method, url, headers, complete: true, socket: { remoteAddress, localPort: ctx.port } });
+    const res = new EventEmitter();
+    Object.assign(res, { headersSent: false, writableFinished: false });
+    res.writeHead = (status) => { res.status = status; res.headersSent = true; };
+    res.end = (text) => {
+      res.writableFinished = true;
+      resolve({ status: res.status, text });
+      res.emit('close');
+    };
+    ctx.agent.server.emit('request', req, res);
+  });
+}
+
+// ---------- T1·T3: 인증과 출처 ----------
+
+test('T1 쿠키 없이는 기존 API와 새 API의 보호 경로와 없는 경로가 모두 401이고 실행·저장이 없다', async (t) => {
+  const ctx = await boot(t);
+  const legacy = [
+    ['GET', '/api/plugins'], ['GET', '/api/layout'],
+    ['PUT', '/api/layout', { phone: layout('p') }], ['POST', '/api/press', { key: 'F19' }],
+  ];
+  for (const [method, target, json] of legacy) {
+    const r = await call(ctx.port, { method, path: target, json });
+    assert.equal(r.status, 401, target);
+    assert.deepEqual(r.json, { ok: false, error: r.json.error }, '기존 API는 code가 없다');
+  }
+  const protectedV1 = [['GET', '/api/v1/devices'], ['POST', '/api/v1/pairing-codes'], ['DELETE', '/api/v1/devices/x'], ['GET', '/api/v1/nope'], ['GET', '/api/nope']];
+  for (const [method, target] of protectedV1) {
+    const r = await call(ctx.port, { method, path: target });
+    assert.equal(r.status, 401, target);
+    if (target.startsWith('/api/v1/')) assert.equal(r.json.code, 'NOT_PAIRED');
+  }
+  assert.equal(ctx.calls.length, 0);
+  assert.equal(fs.existsSync(layoutFile(ctx)), false);
+});
+
+test('T3 연결된 쿠키라도 Origin이 없거나 다르면 403이고 실행·저장이 없다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
+  const before = fs.readFileSync(devicesFile(ctx), 'utf8');
+  const bad = [null, 'null', 'http://evil.example', `http://127.0.0.1:${ctx.port + 1}`, `https://127.0.0.1:${ctx.port}`];
+  for (const origin of bad) {
+    const press = await call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F19' }, cookie, origin });
+    assert.equal(press.status, 403, String(origin));
+    const put = await call(ctx.port, { method: 'PUT', path: '/api/layout', json: { phone: layout('p') }, cookie, origin });
+    assert.equal(put.status, 403, String(origin));
+    const del = await call(ctx.port, { method: 'DELETE', path: '/api/v1/devices/x', cookie, origin });
+    assert.deepEqual([del.status, del.json.code], [403, 'ORIGIN_DENIED']);
+  }
+  assert.equal(ctx.calls.length, 0);
+  assert.equal(fs.existsSync(layoutFile(ctx)), false);
+  assert.equal(fs.readFileSync(devicesFile(ctx), 'utf8'), before);
+});
+
+test('T2 Host는 허용 이름과 접속 포트만 통과한다(API와 정적 파일 모두)', async (t) => {
+  const ctx = await boot(t);
+  const p = ctx.port;
+  const allowed = [`localhost:${p}`, `127.0.0.1:${p}`, `127.9.9.9:${p}`, `[::1]:${p}`, `${LAN_IP}:${p}`, `mypc.local:${p}`, `MYPC.LOCAL:${p}`];
+  const denied = [`evil.example:${p}`, `localhost.evil.example:${p}`, `192.168.0.9:${p}`, `${LAN_IP}.evil.example:${p}`,
+    `localhost:${p + 1}`, 'localhost:abc', 'localhost', `localhost:${p}x`];
+  for (const host of allowed) {
+    assert.equal((await call(ctx.port, { path: '/api/v1/status', host })).status, 200, host);
+    assert.equal((await call(ctx.port, { path: '/index.html', host })).status, 200, host);
+  }
+  for (const host of denied) {
+    const api = await call(ctx.port, { path: '/api/v1/status', host });
+    assert.deepEqual([api.status, api.json.code], [403, 'ORIGIN_DENIED'], `[${host}]`);
+    assert.equal((await call(ctx.port, { path: '/index.html', host })).status, 403, `[${host}]`);
+  }
+});
+
+test('T2 빈 Host 값은 403이다', async (t) => {
+  const ctx = await boot(t);
+  const socket = net.connect(ctx.port, '127.0.0.1');
+  await new Promise((resolve) => socket.once('connect', resolve));
+  socket.end('GET /api/v1/status HTTP/1.1\r\nHost: \r\nConnection: close\r\n\r\n');
+  const parts = [];
+  for await (const chunk of socket) parts.push(chunk);
+  const text = Buffer.concat(parts).toString('utf8');
+  assert.ok(text.startsWith('HTTP/1.1 403 '), text);
+  assert.match(text, /ORIGIN_DENIED/);
+});
+
+// ---------- 페어링: T4~T13 ----------
+
+test('T4 연결 쿠키 속성과 토큰 해시 저장, 다시 켠 뒤에도 연결이 유지된다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie, response } = await pairDevice(ctx);
+  assert.match(response.headers['set-cookie'][0], /^sds_device=[A-Za-z0-9_-]{43}; Max-Age=31536000; Path=\/; HttpOnly; SameSite=Strict$/);
+  const token = cookie.split('=')[1];
+  const raw = fs.readFileSync(devicesFile(ctx), 'utf8');
+  assert.equal(raw.includes(token), false, '원래 토큰은 저장하지 않는다');
+  const saved = JSON.parse(raw);
+  assert.equal(saved.version, 1);
+  assert.match(saved.devices[0].tokenHash, /^[0-9a-f]{64}$/);
+  const again = await boot(t, { root: ctx.root });
+  const status = await call(again.port, { path: '/api/v1/status', cookie });
+  assert.deepEqual(status.json, { ok: true, paired: true, apiVersion: 1 });
+  assert.deepEqual((await call(again.port, { path: '/api/v1/status' })).json, { ok: true, paired: false, apiVersion: 1 });
+});
+
+test('T5 같은 코드로 동시에 두 요청을 보내면 하나만 성공한다', async (t) => {
+  const ctx = await boot(t);
+  const { code } = ctx.agent.issueStartupCode();
+  const results = await Promise.all([1, 2].map((n) =>
+    call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: { code, deviceName: `d${n}` } })));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 401]);
+  assert.equal(results.find((r) => r.status === 401).json.code, 'PAIR_CODE_INVALID');
+  assert.equal(JSON.parse(fs.readFileSync(devicesFile(ctx), 'utf8')).devices.length, 1);
+});
+
+test('T6 코드는 만료 1ms 전까지만 쓸 수 있고 만료 시각부터 거절한다', async (t) => {
+  const ctx = await boot(t);
+  const first = ctx.agent.issueStartupCode();
+  ctx.clock.now = Date.parse(first.expiresAt) - 1;
+  const ok = await call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: { code: first.code, deviceName: 'a' } });
+  assert.equal(ok.status, 200);
+  const second = ctx.agent.issueStartupCode();
+  ctx.clock.now = Date.parse(second.expiresAt);
+  const expired = await call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: { code: second.code, deviceName: 'a' } });
+  assert.deepEqual([expired.status, expired.json.code], [401, 'PAIR_CODE_INVALID']);
+});
+
+test('T7 다섯 번째 실패에서 코드를 폐기하고 새 코드로만 다시 연결된다', async (t) => {
+  const ctx = await boot(t);
+  const { code } = ctx.agent.issueStartupCode();
+  const attempt = (c) => call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: { code: c, deviceName: 'a' } });
+  for (let i = 0; i < 4; i += 1) assert.equal((await attempt(wrongCode(code))).status, 401);
+  const fifth = await attempt(wrongCode(code));
+  assert.deepEqual([fifth.status, fifth.json.code], [429, 'TOO_MANY_ATTEMPTS']);
+  assert.equal((await attempt(code)).status, 429);
+  const fresh = ctx.agent.issueStartupCode();
+  assert.equal((await attempt(fresh.code)).status, 200);
+});
+
+test('T8 형식이 틀린 요청은 시도 횟수로 세지 않는다', async (t) => {
+  const ctx = await boot(t);
+  const { code } = ctx.agent.issueStartupCode();
+  const attempt = (body) => call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: body });
+  for (const body of [{ code: '12345', deviceName: 'a' }, { code: 'abcdef', deviceName: 'a' }, { code: '1234567', deviceName: 'a' },
+    { code: 123456, deviceName: 'a' }, { code, deviceName: '' }, { code, deviceName: 'a\nb' }, { code, deviceName: 'x'.repeat(41) }]) {
+    const r = await attempt(body);
+    assert.deepEqual([r.status, r.json.code], [400, 'INVALID_REQUEST'], JSON.stringify(body));
+  }
+  assert.equal((await attempt({ code, deviceName: '  아이폰  ' })).status, 200);
+  assert.equal(JSON.parse(fs.readFileSync(devicesFile(ctx), 'utf8')).devices[0].name, '아이폰');
+});
+
+test('T9 기기 파일 저장에 실패하면 쿠키를 주지 않고 복구 뒤 같은 코드로 연결된다', async (t) => {
+  const ctx = await boot(t);
+  const { code } = ctx.agent.issueStartupCode();
+  const blocker = path.join(ctx.dataDir, 'devices.json.tmp');
+  fs.mkdirSync(blocker, { recursive: true }); // 임시 파일 자리를 폴더로 막아 저장을 실패시킨다
+  const failed = await call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: { code, deviceName: 'a' } });
+  assert.deepEqual([failed.status, failed.json.code], [500, 'INTERNAL']);
+  assert.equal(failed.headers['set-cookie'], undefined);
+  assert.equal(fs.existsSync(devicesFile(ctx)), false);
+  fs.rmdirSync(blocker);
+  const ok = await call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: { code, deviceName: 'a' } });
+  assert.equal(ok.status, 200);
+});
+
+test('T10 손상된 기기 파일은 500이고 내용을 덮어쓰지 않는다', async (t) => {
+  const ctx = await boot(t);
+  fs.mkdirSync(ctx.dataDir, { recursive: true });
+  fs.writeFileSync(devicesFile(ctx), '{손상');
+  const broken = await boot(t, { root: ctx.root });
+  assert.equal(broken.agent.pairing.corrupt, true);
+  const { code } = broken.agent.issueStartupCode();
+  const cookie = `sds_device=${'A'.repeat(43)}`;
+  const status = await call(broken.port, { path: '/api/v1/status' });
+  assert.deepEqual([status.status, status.json.code], [500, 'STORAGE_CORRUPT']);
+  const pair = await call(broken.port, { method: 'POST', path: '/api/v1/pair', json: { code, deviceName: 'a' } });
+  assert.deepEqual([pair.status, pair.json.code], [500, 'STORAGE_CORRUPT']);
+  assert.equal((await call(broken.port, { path: '/api/layout', cookie })).status, 500);
+  assert.equal(fs.readFileSync(devicesFile(ctx), 'utf8'), '{손상');
+});
+
+test('T11 기기 해제는 파일과 메모리에 함께 반영되고 자기 해제는 쿠키를 지운다', async (t) => {
+  const ctx = await boot(t);
+  const a = await pairDevice(ctx, 'A');
+  const b = await pairDevice(ctx, 'B');
+  const list = await call(ctx.port, { path: '/api/v1/devices', cookie: a.cookie });
+  assert.deepEqual(list.json.devices.map((d) => [d.name, d.current]), [['A', true], ['B', false]]);
+  assert.deepEqual(Object.keys(list.json.devices[0]).sort(), ['current', 'id', 'lastSeenAt', 'name']);
+  const removed = await call(ctx.port, { method: 'DELETE', path: `/api/v1/devices/${b.deviceId}`, cookie: a.cookie });
+  assert.deepEqual(removed.json, { ok: true });
+  assert.equal(removed.headers['set-cookie'], undefined);
+  assert.equal((await call(ctx.port, { path: '/api/layout', cookie: b.cookie })).status, 401);
+  assert.equal(JSON.parse(fs.readFileSync(devicesFile(ctx), 'utf8')).devices.length, 1);
+  const missing = await call(ctx.port, { method: 'DELETE', path: `/api/v1/devices/${encodeURIComponent('없는-id')}`, cookie: a.cookie });
+  assert.deepEqual([missing.status, missing.json.code], [404, 'NOT_FOUND']);
+  const self = await call(ctx.port, { method: 'DELETE', path: `/api/v1/devices/${a.deviceId}`, cookie: a.cookie });
+  assert.match(self.headers['set-cookie'][0], /^sds_device=; Max-Age=0;/);
+  assert.equal((await call(ctx.port, { path: '/api/v1/devices', cookie: a.cookie })).status, 401);
+  assert.equal(JSON.parse(fs.readFileSync(devicesFile(ctx), 'utf8')).devices.length, 0);
+});
+
+test('T12 이미 연결된 기기가 다시 연결하면 이전 토큰은 폐기된다', async (t) => {
+  const ctx = await boot(t);
+  const first = await pairDevice(ctx);
+  const second = await pairDevice(ctx, 'iPhone', first.cookie);
+  assert.equal(JSON.parse(fs.readFileSync(devicesFile(ctx), 'utf8')).devices.length, 1);
+  assert.equal((await call(ctx.port, { path: '/api/layout', cookie: first.cookie })).status, 401);
+  assert.equal((await call(ctx.port, { path: '/api/layout', cookie: second.cookie })).status, 200);
+});
+
+test('T13 연결 코드 발급은 루프백 접속에서만 되고 X-Forwarded-For를 믿지 않는다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
+  const issued = await call(ctx.port, { method: 'POST', path: '/api/v1/pairing-codes', cookie });
+  assert.equal(issued.status, 201);
+  assert.match(issued.json.code, /^\d{6}$/);
+  assert.equal(Date.parse(issued.json.expiresAt), T0 + 120000);
+  assert.equal(ctx.logger.lines.some((l) => l.includes(issued.json.code)), false, '발급된 코드는 콘솔에 쓰지 않는다');
+  const request = (remoteAddress, host, extra = {}) => fakeCall(ctx, {
+    method: 'POST', url: '/api/v1/pairing-codes', remoteAddress,
+    headers: { host, origin: `http://${host}`, cookie, ...extra },
+  });
+  for (const address of ['::1', '::ffff:127.0.0.1', '127.0.0.1']) {
+    assert.equal((await request(address, `localhost:${ctx.port}`)).status, 201, address);
+  }
+  const lan = await request(LAN_IP, `${LAN_IP}:${ctx.port}`, { 'x-forwarded-for': '127.0.0.1' });
+  assert.equal(lan.status, 403);
+  assert.equal(JSON.parse(lan.text).code, 'LOCAL_ONLY');
+});
+
+// ---------- 본문: T14~T16 ----------
+
+test('T14 본문 오류는 정해진 상태와 모양으로 응답하고 끊기지 않는다', async (t) => {
+  const ctx = await boot(t);
+  const post = (extra) => call(ctx.port, { method: 'POST', path: '/api/v1/pair', ...extra });
+  const json = { 'Content-Type': 'application/json' };
+  const cases = [
+    [{ body: '{잘못', headers: json }, 400, 'INVALID_JSON'],
+    [{ body: '', headers: json }, 400, 'INVALID_JSON'],
+    [{ body: '[1]', headers: json }, 400, 'INVALID_REQUEST'],
+    [{ body: 'null', headers: json }, 400, 'INVALID_REQUEST'],
+    [{ body: '{}', headers: { 'Content-Type': 'text/plain' } }, 415, 'JSON_REQUIRED'],
+    [{ body: '{}' }, 415, 'JSON_REQUIRED'],
+    [{ body: 'x'.repeat(5000), headers: json }, 413, 'BODY_TOO_LARGE'], // Content-Length로 미리 앎
+    [{ body: ['{"a":"', 'x'.repeat(5000), '"}'], headers: { ...json, 'Transfer-Encoding': 'chunked' } }, 413, 'BODY_TOO_LARGE'], // 나눠 보냄
+  ];
+  for (const [extra, status, code] of cases) {
+    const r = await post(extra);
+    assert.deepEqual([r.status, r.json.ok, r.json.code], [status, false, code], JSON.stringify(extra.body).slice(0, 30));
+  }
+  const { cookie } = await pairDevice(ctx);
+  const legacy = await call(ctx.port, { method: 'PUT', path: '/api/layout', cookie, body: '{잘못', headers: json });
+  assert.deepEqual([legacy.status, legacy.json], [400, { ok: false, error: legacy.json.error }]);
+  const big = await call(ctx.port, { method: 'PUT', path: '/api/layout', cookie, body: Buffer.alloc(2100000, 'a'), headers: json });
+  assert.deepEqual([big.status, big.json.error === undefined, 'code' in big.json], [413, false, false]);
+  assert.equal(fs.existsSync(layoutFile(ctx)), false);
+  assert.equal((await call(ctx.port, { path: '/api/v1/status' })).status, 200);
+});
+
+test('T15 글자 중간에서 나눠 보낸 한글 본문도 그대로 저장된다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
+  const saved = layout('한글 배치 🎛');
+  const bytes = Buffer.from(JSON.stringify({ phone: saved }), 'utf8');
+  const cut = bytes.indexOf(Buffer.from('한')) + 1; // 3바이트 글자의 중간
+  const r = await call(ctx.port, {
+    method: 'PUT', path: '/api/layout', cookie, headers: { 'Content-Type': 'application/json' },
+    body: [bytes.subarray(0, cut), bytes.subarray(cut)],
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(fs.readFileSync(layoutFile(ctx), 'utf8')), { phone: saved });
+});
+
+test('T16 본문 전송 중 연결이 끊기면 저장하지 않고 다음 요청을 처리한다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
+  const socket = net.connect(ctx.port, '127.0.0.1');
+  await new Promise((resolve) => socket.once('connect', resolve));
+  socket.write([
+    'PUT /api/layout HTTP/1.1', `Host: 127.0.0.1:${ctx.port}`, `Origin: http://127.0.0.1:${ctx.port}`, `Cookie: ${cookie}`,
+    'Content-Type: application/json', 'Content-Length: 1000', '', '{"phone":',
+  ].join('\r\n'));
+  await new Promise((resolve) => socket.write('', resolve));
+  socket.destroy();
+  await new Promise((resolve) => socket.once('close', resolve));
+  assert.equal(fs.existsSync(layoutFile(ctx)), false);
+  assert.deepEqual((await call(ctx.port, { path: '/api/layout', cookie })).text, 'null');
+});
+
+// ---------- 실행: T17~T22 ----------
+
+test('T17 매핑에 없거나 형식이 틀린 키는 400이고 실행되지 않는다', async (t) => {
+  const ctx = await boot(t, { mapping: [{ name: 'key 없는 항목' }, { key: 'F19', name: 'Test' }] });
+  const { cookie } = await pairDevice(ctx);
+  const press = (json) => call(ctx.port, { method: 'POST', path: '/api/press', json, cookie });
+  for (const body of [{ key: 'F20' }, {}, { key: 'F19; do shell script "x"' }, { key: 'constructor' }, { key: '__proto__' }, { key: 19 }, { key: null }, { key: ['F19'] }]) {
+    const r = await press(body);
+    assert.deepEqual([r.status, r.json], [400, { ok: false, error: '매핑에 없는 키' }], JSON.stringify(body));
+  }
+  assert.equal((await call(ctx.port, { method: 'POST', path: '/api/press', cookie, body: 'null', headers: { 'Content-Type': 'application/json' } })).status, 400);
+  assert.equal((await call(ctx.port, { method: 'POST', path: '/api/press', cookie, body: '', headers: { 'Content-Type': 'application/json' } })).status, 400);
+  assert.equal(ctx.calls.length, 0);
+});
+
+test('T17 매핑에는 있지만 키 표에 없는 조합은 실행하지 않고 500이다', async (t) => {
+  const ctx = await boot(t, { mapping: [{ key: 'constructor', name: 'x' }, { key: 'Meta+F19', name: 'y' }, { key: 'toString+F19', name: 'z' }] });
+  const { cookie } = await pairDevice(ctx);
+  for (const key of ['constructor', 'Meta+F19', 'toString+F19']) {
+    const r = await call(ctx.port, { method: 'POST', path: '/api/press', json: { key }, cookie });
+    assert.equal(r.status, 500, key);
+  }
+  assert.equal(ctx.calls.length, 0);
+});
+
+test('T18 등록된 키는 셸 없이 osascript 인자 배열로 한 번 실행된다', async (t) => {
+  const ctx = await boot(t, { mapping: [{ key: 'Command+Shift+F19', name: '조합' }] });
+  const { cookie } = await pairDevice(ctx);
+  const r = await call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'Command+Shift+F19' }, cookie });
+  assert.deepEqual([r.status, r.json], [200, { ok: true }]);
+  assert.equal(ctx.calls.length, 1);
+  const [{ command, args, options }] = ctx.calls;
+  assert.equal(command, 'osascript');
+  assert.ok(Array.isArray(args) && args.every((a) => typeof a === 'string'));
+  assert.deepEqual(args.filter((_, i) => i % 2 === 0), ['-e', '-e', '-e']);
+  assert.deepEqual(args.filter((_, i) => i % 2 === 1), [
+    'tell application id "com.test.daw" to activate', 'delay 0.05',
+    'tell application "System Events" to key code 80 using {command down, shift down}',
+  ]);
+  assert.deepEqual(options, { timeout: 5000 });
+});
+
+test('DRY_RUN도 같은 검사와 대기열을 거쳐 실행 없이 로그만 남긴다', async (t) => {
+  const ctx = await boot(t, { dryRun: true });
+  const { cookie } = await pairDevice(ctx);
+  assert.equal((await call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F20' }, cookie })).status, 400);
+  assert.equal((await call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F19' }, cookie })).status, 200);
+  assert.equal(ctx.calls.length, 0);
+  assert.ok(ctx.logger.lines.some((l) => l.includes('[DRY_RUN] F19')));
+});
+
+function heldExec() {
+  const state = { callbacks: [], active: 0, maxActive: 0, order: [] };
+  state.execFile = (_command, args, _options, cb) => {
+    state.active += 1;
+    state.maxActive = Math.max(state.maxActive, state.active);
+    state.order.push(args.find((a) => a.includes('key code')));
+    state.callbacks.push((err, stderr) => { state.active -= 1; cb(err || null, '', stderr || ''); });
+  };
+  return state;
+}
+
+test('T19 실행은 동시에 하나뿐이고 앞 실행의 실패가 뒤 실행을 막지 않는다', async (t) => {
+  const held = heldExec();
+  const ctx = await boot(t, { execFile: held.execFile });
+  const { cookie } = await pairDevice(ctx);
+  const press = () => call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F19' }, cookie });
+  const first = press();
+  await until(() => held.callbacks.length === 1);
+  const others = [press(), press()];
+  await new Promise(setImmediate);
+  assert.equal(held.callbacks.length, 1, '앞 실행이 끝나기 전에는 다음이 시작되지 않는다');
+  held.callbacks[0](new Error('fail'), 'access denied');
+  assert.deepEqual((await first).json, { ok: false, error: 'access denied' });
+  await until(() => held.callbacks.length === 2);
+  held.callbacks[1]();
+  await until(() => held.callbacks.length === 3);
+  held.callbacks[2]();
+  assert.deepEqual((await Promise.all(others)).map((r) => r.status), [200, 200]);
+  assert.equal(held.maxActive, 1);
+});
+
+test('T20 대기는 20개까지이고 넘친 요청은 실행 없이 429다', async (t) => {
+  const held = heldExec();
+  const ctx = await boot(t, { execFile: held.execFile });
+  const { cookie } = await pairDevice(ctx);
+  const press = () => call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F19' }, cookie });
+  const results = [press()];
+  await until(() => held.callbacks.length === 1);
+  for (let i = 0; i < 21; i += 1) results.push(press());
+  const settled = results.map((p) => p.then((r) => { settled.done.push(r); return r; }));
+  settled.done = [];
+  await until(() => settled.done.length === 1); // 넘친 요청만 먼저 응답한다
+  assert.equal(settled.done[0].status, 429);
+  assert.deepEqual(settled.done[0].json, { ok: false, error: settled.done[0].json.error });
+  for (let k = 1; k <= 21; k += 1) {
+    await until(() => held.callbacks.length === k);
+    held.callbacks[k - 1]();
+  }
+  const statuses = (await Promise.all(settled)).map((r) => r.status);
+  assert.equal(statuses.filter((s) => s === 200).length, 21);
+  assert.equal(statuses.filter((s) => s === 429).length, 1);
+  assert.equal(held.callbacks.length, 21, '429 요청은 실행되지 않았다');
+  assert.equal(held.maxActive, 1);
+});
+
+test('T21 대기 중 연결이 끊긴 요청은 실행하지 않고 다음 요청은 실행한다', async (t) => {
+  const held = heldExec();
+  const ctx = await boot(t, { execFile: held.execFile, mapping: [{ key: 'F19', name: 'a' }, { key: 'F18', name: 'b' }, { key: 'F17', name: 'c' }] });
+  const { cookie } = await pairDevice(ctx);
+  const first = call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F19' }, cookie });
+  await until(() => held.callbacks.length === 1);
+  // 두 번째 요청은 응답을 받기 전에 연결을 끊는다.
+  const doomed = http.request({
+    host: '127.0.0.1', port: ctx.port, method: 'POST', path: '/api/press', agent: noKeepAlive,
+    headers: { Host: `127.0.0.1:${ctx.port}`, Origin: `http://127.0.0.1:${ctx.port}`, Cookie: cookie, 'Content-Type': 'application/json' },
+  });
+  doomed.on('error', () => {});
+  const serverSockets = [];
+  ctx.agent.server.on('connection', (s) => serverSockets.push(s));
+  const arrived = new Promise((resolve) => ctx.agent.server.once('request', resolve));
+  doomed.end(JSON.stringify({ key: 'F18' }));
+  await arrived; // 서버가 요청을 받은 뒤(대기열에 들어갈 시간을 준 뒤) 끊는다
+  for (let i = 0; i < 3; i += 1) await new Promise(setImmediate);
+  const closed = new Promise((resolve) => serverSockets.at(-1).once('close', resolve));
+  doomed.destroy();
+  await closed;
+  await new Promise(setImmediate);
+  const third = call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F17' }, cookie });
+  held.callbacks[0]();
+  await until(() => held.callbacks.length === 2);
+  held.callbacks[1]();
+  assert.deepEqual([(await first).status, (await third).status], [200, 200]);
+  assert.deepEqual(held.order.map((l) => l.match(/key code (\d+)/)[1]), ['80', '64'], 'F18(79)은 실행되지 않았다');
+});
+
+test('대기열 단위: 들어온 순서대로 실행하고 취소된 대기 항목은 건너뛴다', async () => {
+  const queue = createQueue({ maxWaiting: 2 });
+  const order = [];
+  const gate = [];
+  const task = (name) => () => new Promise((resolve) => { order.push(name); gate.push(resolve); });
+  const controller = new AbortController();
+  const a = queue.enqueue(task('a'));
+  const b = queue.enqueue(task('b'), { signal: controller.signal });
+  const c = queue.enqueue(task('c'));
+  await assert.rejects(() => queue.enqueue(task('d')), { code: 'QUEUE_FULL', status: 429 });
+  controller.abort();
+  await assert.rejects(() => b, { name: 'AbortError' });
+  const e = queue.enqueue(task('e')); // 취소된 항목은 대기 개수에서 빠져 한 자리가 다시 생겼다
+  gate.shift()(); // a 끝
+  await a;
+  await until(() => order.includes('c'));
+  gate.shift()(); // c 끝
+  await c;
+  await until(() => order.includes('e'));
+  gate.shift()();
+  await e;
+  assert.deepEqual(order, ['a', 'c', 'e']);
+});
+
+test('T22 findByCid는 정확히 하나일 때만 항목을 돌려준다', () => {
+  const registry = createRegistry({ loadMapping: () => [
+    { cid: 'one', key: 'F19' }, { cid: 'dup', key: 'F18' }, { cid: 'dup', key: 'F17' }, null, { key: 'F16' },
+  ] });
+  assert.deepEqual(registry.findByCid('one'), { cid: 'one', key: 'F19' });
+  assert.equal(registry.findByCid('none'), null);
+  assert.equal(registry.findByCid('dup'), null);
+  for (const bad of [undefined, null, 1, {}, ['one']]) assert.equal(registry.findByCid(bad), null);
+  assert.equal(registry.findByKey('constructor'), null);
+  assert.equal(registry.findByKey(undefined), null);
+  assert.equal(keyScript('constructor', 'x'), null);
+  assert.equal(keyScript('F19', 'x').length, 3);
+});
+
+// ---------- 정적 파일: T23·T24 ----------
+
+test('T23 정적 경로는 PUBLIC 밖의 파일을 한 번도 내보내지 않는다', async (t) => {
+  const ctx = await boot(t);
+  fs.writeFileSync(path.join(ctx.root, 'secret.txt'), 'SECRET-ROOT');
+  fs.mkdirSync(path.join(ctx.root, 'public-x'));
+  fs.writeFileSync(path.join(ctx.root, 'public-x', 'secret.txt'), 'SECRET-SIBLING');
+  fs.writeFileSync(path.join(ctx.publicDir, '.hidden'), 'SECRET-DOT');
+  const targets = ['/../secret.txt', '/%2e%2e%2fsecret.txt', '/%2e%2e%5csecret.txt', '/..%5csecret.txt', '/%252e%252e%252fsecret.txt',
+    '/../public-x/secret.txt', '/public-x/secret.txt', '/C:/Windows/win.ini', '/C:', '/index.html%00.txt', '/%00', '/.hidden', '/a/../../secret.txt',
+    '/..\\secret.txt', '//evil.example/secret.txt', '/index.html/'];
+  for (const target of targets) {
+    const r = await call(ctx.port, { path: target });
+    assert.ok([400, 404].includes(r.status), `${target} -> ${r.status}`);
+    assert.equal(/SECRET/.test(r.text), false, target);
+  }
+  assert.equal((await call(ctx.port, { path: '/%E0%A4%A' })).status, 400);
+  assert.equal((await call(ctx.port, { path: '/api/v1/%E0%A4%A' })).status, 400);
+  assert.equal((await call(ctx.port, { path: '/' })).text, 'INDEX');
+  assert.equal((await call(ctx.port, { path: '/index.html' })).text, 'INDEX');
+  assert.equal((await call(ctx.port, { method: 'POST', path: '/index.html', json: {} })).status, 404);
+});
+
+test('T24 PUBLIC 안의 링크가 바깥 폴더를 가리키면 404다', async (t) => {
+  const ctx = await boot(t);
+  const outside = path.join(ctx.root, 'outside');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'secret.txt'), 'SECRET-LINK');
+  try {
+    fs.symlinkSync(outside, path.join(ctx.publicDir, 'link'), 'junction');
+  } catch (e) {
+    t.skip(`링크를 만들 수 없어 미실행: ${e.code}`);
+    return;
+  }
+  const r = await call(ctx.port, { path: '/link/secret.txt' });
+  assert.equal(r.status, 404);
+  assert.equal(/SECRET/.test(r.text), false);
+});
+
+// ---------- 헤더·로그·하위 호환: T25~T27 ----------
+
+test('T25 모든 응답은 no-store이고 CORS 허용 헤더가 없다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
+  const requests = [
+    { path: '/api/v1/status' }, { path: '/api/v1/devices', cookie }, { path: '/api/v1/devices' }, { path: '/api/v1/nope', cookie },
+    { path: '/api/plugins', cookie }, { path: '/api/layout', cookie }, { path: '/api/plugins' },
+    { method: 'POST', path: '/api/v1/pair', json: { code: '000000', deviceName: 'a' } },
+    { method: 'POST', path: '/api/v1/pairing-codes', cookie },
+    { path: '/index.html' }, { path: '/nope.html' }, { path: '/index.html', host: 'evil.example' },
+    { method: 'POST', path: '/api/press', json: { key: 'F19' }, cookie, origin: 'http://evil.example' },
+  ];
+  for (const request of requests) {
+    const r = await call(ctx.port, request);
+    assert.equal(r.headers['cache-control'], 'no-store', `${request.path} ${r.status}`);
+    assert.equal(Object.keys(r.headers).some((h) => h.startsWith('access-control-')), false, request.path);
+  }
+});
+
+test('T26 로그에는 토큰·연결 코드·요청 본문이 없다', async (t) => {
+  const ctx = await boot(t);
+  const { code } = ctx.agent.issueStartupCode();
+  const bad = await call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: { code: wrongCode(code), deviceName: 'MARKER-NAME' } });
+  assert.equal(bad.status, 401);
+  const ok = await call(ctx.port, { method: 'POST', path: '/api/v1/pair', json: { code, deviceName: 'MARKER-NAME' } });
+  const token = ok.headers['set-cookie'][0].split(';')[0].split('=')[1];
+  const cookie = `sds_device=${token}`;
+  await call(ctx.port, { method: 'POST', path: '/api/press', cookie, body: '{"secretMarker": "MARKER-BODY', headers: { 'Content-Type': 'application/json' } });
+  await call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F19' }, cookie });
+  const log = ctx.logger.lines.join('\n');
+  for (const secret of [token, code, wrongCode(code), 'MARKER-NAME', 'MARKER-BODY']) assert.equal(log.includes(secret), false, secret);
+});
+
+test('T27 기존 화면이 보내는 모양의 요청은 연결한 뒤 이전과 같은 결과를 낸다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
   const phone = layout('폰');
   const tablet = layout('태블릿');
   const [phoneResult, tabletResult] = await Promise.all([
-    request('PUT', '/api/layout', { phone }),
-    request('PUT', '/api/layout', { tablet }),
+    call(ctx.port, { method: 'PUT', path: '/api/layout', json: { phone }, cookie }),
+    call(ctx.port, { method: 'PUT', path: '/api/layout', json: { tablet }, cookie }),
   ]);
-  assert.equal(phoneResult.status, 200);
-  assert.equal(tabletResult.status, 200);
-  assert.equal((await request('PUT', '/api/layout', { phone: layout('이전 배치'), tablet })).status, 400);
-  assert.deepEqual(await request('GET', '/api/layout'), { status: 200, body: { phone, tablet } });
+  assert.deepEqual([phoneResult.status, tabletResult.status], [200, 200]);
+  assert.equal((await call(ctx.port, { method: 'PUT', path: '/api/layout', json: { phone: layout('이전 배치'), tablet }, cookie })).status, 400);
+  assert.deepEqual((await call(ctx.port, { path: '/api/layout', cookie })).json, { phone, tablet });
+  assert.deepEqual((await call(ctx.port, { path: '/api/plugins', cookie })).json, [{ key: 'F19', name: 'Test', cid: 'test' }]);
+  assert.deepEqual((await call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F19' }, cookie })).json, { ok: true });
 });
 
-test('기존 단일 배치는 읽을 수 있고 첫 저장에서 현재 기기 배치로 승계한다', async (t) => {
-  const { request, layoutPath } = loadServer(t);
+test('T27 기존 단일 배치는 읽을 수 있고 첫 저장에서 현재 기기 배치로 승계한다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
   const saved = layout('기존');
-  fs.mkdirSync(path.dirname(layoutPath));
-  fs.writeFileSync(layoutPath, JSON.stringify(saved));
-  assert.deepEqual(await request('GET', '/api/layout'), { status: 200, body: saved });
+  fs.writeFileSync(layoutFile(ctx), JSON.stringify(saved));
+  assert.deepEqual((await call(ctx.port, { path: '/api/layout', cookie })).json, saved);
   const tablet = layout('수정');
-  assert.equal((await request('PUT', '/api/layout', { tablet })).status, 200);
-  assert.deepEqual(await request('GET', '/api/layout'), { status: 200, body: { tablet } });
+  assert.equal((await call(ctx.port, { method: 'PUT', path: '/api/layout', json: { tablet }, cookie })).status, 200);
+  assert.deepEqual((await call(ctx.port, { path: '/api/layout', cookie })).json, { tablet });
+});
+
+test('URL 해석 실패는 400이고 다음 정상 요청을 처리한다', async (t) => {
+  const ctx = await boot(t);
+  const bad = await fakeCall(ctx, { method: 'GET', url: 'invalid-test-target', headers: { host: `127.0.0.1:${ctx.port}` }, remoteAddress: '127.0.0.1' });
+  assert.equal(bad.status, 400);
+  const twoSlash = await fakeCall(ctx, { method: 'GET', url: '//evil.example/x', headers: { host: `127.0.0.1:${ctx.port}` }, remoteAddress: '127.0.0.1' });
+  assert.equal(twoSlash.status, 400);
+  assert.equal((await call(ctx.port, { path: '/api/v1/status' })).status, 200);
+});
+
+test('연결 화면은 연결 전에도 열리고 연결 코드 입력 요소만 둔다', async (t) => {
+  const real = path.join(__dirname, '../app/public/pair.html');
+  const ctx = await boot(t);
+  fs.copyFileSync(real, path.join(ctx.publicDir, 'pair.html'));
+  const r = await call(ctx.port, { path: '/pair.html' });
+  assert.equal(r.status, 200);
+  assert.match(r.text, /PC에 연결/);
+  assert.match(r.text, /role="status"/);
+  assert.match(r.text, /PC에 연결하지 못했어요\. 에이전트가 켜져 있는지 확인하세요\./);
 });
