@@ -55,7 +55,7 @@
 
 | 항목 | 확인 | 근거 |
 | --- | --- | --- |
-| `git status --porcelain=v1 -z` 이름 바꾸기 | `-z`에서는 `->`가 없고 필드 순서가 **`to` 다음 `from`**으로 뒤집히며 항목이 NUL로 끝난다. 그래서 `R·C` 항목 뒤 한 칸을 원래 경로로 읽어 둘 다 `add` 대상에 넣는다(`parseStatus`, 단위 시험) | [git-status 문서](https://git-scm.com/docs/git-status) "alternate -z format … field order is reversed (e.g. from -> to becomes to from)" |
+| `git status --porcelain=v1 -z` 이름 바꾸기 | `-z`에서는 `->`가 없고 필드 순서가 **`to` 다음 `from`**으로 뒤집히며 항목이 NUL로 끝난다. `R·C` 항목의 원래 경로와 새 경로를 모두 확인 목록에 넣는다(`parseStatus`, 단위 시험) | [git-status 문서](https://git-scm.com/docs/git-status) "alternate -z format … field order is reversed (e.g. from -> to becomes to from)" |
 | `execFile` `timeout` | 시간이 지나면 `killSignal`(기본 `SIGTERM`)을 보낸다. Windows에서는 `SIGTERM`이 프로세스를 **강제·즉시 종료**한다(처리기를 둘 수 없다). 끝나지 않는 자식도 종료되므로 60초 제한이 그대로 유효하다. 콜백의 `err.killed`·`err.signal`로 시간 초과를 구분한다 | [Node child_process 문서](https://nodejs.org/api/child_process.html) `killSignal` 기본값, `subprocess.kill()`의 Windows 신호 처리 |
 | Windows에서 셸 없이 URL 열기 | **공식 문서로 확정하지 못했다.** Microsoft는 `ShellExecute`가 기본 처리기로 대상을 연다는 것만 문서화한다([Launching Applications](https://learn.microsoft.com/en-us/windows/win32/shell/launch)). `rundll32.exe url.dll,FileProtocolHandler <url>`과 `explorer.exe <url>`은 명령줄 형태가 공식 문서에 없다. `rundll32 url.dll,FileProtocolHandler`를 인자 배열로 부르는 쪽으로 구현했고 `cmd /c start`(셸)는 쓰지 않았다 | 실제 Windows 실행은 §4 미실행 |
 
@@ -94,3 +94,9 @@
 ## 8. 다음
 
 V1-C 관문: 에이전트·어댑터 적대적 리뷰(진행 파일 §3, 다른 회사 모델). 리뷰어에게 줄 점검 후보 — ① Windows `rundll32` 인자 처리, ② `save-config` 확인 토큰의 TOCTOU(확인 후 `status` 재조회와 `add` 사이), ③ `repos.json` 경로 검증(절대 경로만 보고 존재·Git 저장소 여부는 보지 않음), ④ 묶음이 키 대기열을 길게 점유(최대 지연 합 10초 + 단계별 5초).
+
+## 9. PR #7 리뷰 수정 (2026-12-09, macOS)
+
+- config 저장은 미추적 파일만 등록하고 확인한 리터럴 경로를 `git commit --only`로 커밋한다. 스테이징된 삭제·이름 변경을 임시 원격에서 확인했다. `fetch` 중 별도로 스테이징된 파일은 원격 커밋에서 빠지고 로컬 인덱스에 남는다.
+- 묶음 사전 검사에서 Studio One 키 주입기의 실행 조건을 확인한다. Windows 설정에서 `DAW_PROCESS`가 없으면 앞 단계의 웹사이트를 열지 않고 `409 COMMAND_UNAVAILABLE`을 반환한다.
+- 회귀 테스트 3개는 수정 전 모두 실패했고, 수정 후 `node --test test/*.test.js` 132개가 통과했다(Node 24). Git 검증은 임시 저장소와 임시 원격을 사용했고 실제 Windows 키 주입과 브라우저 열기는 미실행이다.

@@ -205,6 +205,39 @@ test('V3 config 저장: 변경도 push할 커밋도 없으면 "저장할 변경 
   assert.deepEqual([run.status, run.message], ['succeeded', '저장할 변경 없음']);
 });
 
+test('config 저장은 이미 스테이징한 삭제와 이름 변경을 커밋한다', async (t) => {
+  const w = world(t);
+  git(w.config.work, 'rm', 'a.txt');
+  git(w.config.work, 'mv', 'setup.sh', 'setup[old].sh');
+  const confirm = await confirmError(w.press('vscode.save-config'));
+  assert.deepEqual(confirm.files.sort(), ['a.txt', 'setup.sh', 'setup[old].sh']);
+  const { runId } = await w.press('vscode.save-config', { confirmToken: confirm.token });
+  const run = await finish(w.runner, runId);
+  assert.equal(run.status, 'succeeded', run.message);
+  assert.equal(git(w.config.origin, 'ls-tree', '--name-only', 'main'), 'setup[old].sh');
+  assert.equal(git(w.config.work, 'status', '--porcelain=v1'), '');
+});
+
+test('config 저장은 fetch 중에 별도로 스테이징한 파일을 커밋에 넣지 않는다', async (t) => {
+  const w = world(t, {
+    exec(file, args, options, callback) {
+      if (file === 'git' && args[0] === 'fetch') {
+        write(options.cwd, '.env', 'test fixture\n');
+        git(options.cwd, 'add', '--', '.env');
+      }
+      execFile(file, args, options, callback);
+    },
+  });
+  write(w.config.work, 'notes.txt', 'confirmed change\n');
+  const confirm = await confirmError(w.press('vscode.save-config'));
+  assert.deepEqual(confirm.files, ['notes.txt']);
+  const { runId } = await w.press('vscode.save-config', { confirmToken: confirm.token });
+  const run = await finish(w.runner, runId);
+  assert.equal(run.status, 'succeeded', run.message);
+  assert.equal(git(w.config.origin, 'show', '--name-only', '--format=', 'main'), 'notes.txt');
+  assert.equal(git(w.config.work, 'diff', '--cached', '--name-only'), '.env');
+});
+
 test('V4 확인 토큰: 재사용·만료·두 누름 사이의 파일 변경은 다시 확인을 받고 커밋은 0개다', async (t) => {
   const w = world(t);
   twoChanges(w);
@@ -337,7 +370,7 @@ test('V8 같은 명령이 실행 중이면 ALREADY_RUNNING이고 다른 저장�
 });
 
 test('V9 모든 외부 호출은 배열 인자·셸 없음·GIT_TERMINAL_PROMPT=0·60초 제한이다', async (t) => {
-  const exec = fakeExec({ reply: (args) => ({ stdout: args[0] === 'status' ? ' M a.txt\0' : args[0] === 'rev-list' ? '0\n' : '' }) });
+  const exec = fakeExec({ reply: (args) => ({ stdout: args[0] === 'status' ? ' M a.txt\0?? b.txt\0' : args[0] === 'rev-list' ? '0\n' : '' }) });
   const w = world(t, { realGit: false, exec });
   await finish(w.runner, (await w.press('vscode.sync-remote', { repoId: 'stream' })).runId);
   const confirm = await confirmError(w.press('vscode.save-config'));
@@ -352,7 +385,9 @@ test('V9 모든 외부 호출은 배열 인자·셸 없음·GIT_TERMINAL_PROMPT=
   }
   const verbs = exec.calls.filter((c) => c.file === 'git').map((c) => c.args[0]);
   assert.deepEqual(verbs.slice(-5), ['fetch', 'rev-list', 'add', 'commit', 'push']);
-  assert.deepEqual(exec.calls.find((c) => c.args[0] === 'add').args, ['add', '-A', '--', 'a.txt'], '확인한 파일만 담는다');
+  assert.deepEqual(exec.calls.find((c) => c.args[0] === 'add').args, ['add', '--intent-to-add', '--', ':(literal)b.txt']);
+  assert.deepEqual(exec.calls.find((c) => c.args[0] === 'commit').args,
+    ['commit', '--only', '-m', `chore(config): 변경 저장 (${OS_NAME})`, '--', ':(literal)a.txt', ':(literal)b.txt']);
 });
 
 test('실행 시간이 넘어 중단되면 실행 기록 코드는 EXECUTION_TIMEOUT이다', async (t) => {

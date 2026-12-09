@@ -65,9 +65,11 @@ function createPress({ store, adapters, keyQueue, openUrl, random = Math.random,
     const owner = adapters.ownerOf(cid);
     if (!owner) throw unavailable("이 PC에 없는 명령이 있어요");
     if (owner !== adapter) throw new ApiError(400, "ADAPTER_MISMATCH", "이 프로파일의 프로그램에서 쓸 수 없는 명령입니다");
-    const c = adapters.get(adapter).commands().find((x) => x.cid === cid);
+    const target = adapters.get(adapter);
+    const c = target.commands().find((x) => x.cid === cid);
     if (!c || !c.available) throw unavailable("이 PC에서 지금 쓸 수 없는 명령이 있어요");
     if (c.needsConfirm || owner === "vscode") throw new ApiError(400, "INVALID_ACTION", "Git 명령은 묶음에 넣을 수 없습니다");
+    target.check?.(cid);
   }
 
   function precheck(steps, adapter) {

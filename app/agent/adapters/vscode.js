@@ -16,20 +16,25 @@ const OS_NAME = { win32: "win", darwin: "mac" };
 const unavailable = (why) => new ApiError(409, "COMMAND_UNAVAILABLE", why);
 
 // git status --porcelain=v1 -z: 항목은 "XY 경로\0"이고, 이름 바꾸기·복사(R·C)는 뒤에 원래 경로가 한 칸 더 온다("to\0from\0").
-function parseStatus(out) {
+function readStatusPaths(out) {
   const parts = out.split("\0");
   const files = [];
+  const untracked = [];
   for (let i = 0; i < parts.length; i++) {
     const entry = parts[i];
     if (entry.length < 4) continue;
     files.push(entry.slice(3));
+    if (entry.startsWith("?? ")) untracked.push(entry.slice(3));
     if (entry[0] === "R" || entry[0] === "C" || entry[1] === "R" || entry[1] === "C") {
       i++;
       if (parts[i]) files.push(parts[i]);
     }
   }
-  return [...new Set(files)];
+  return { files: [...new Set(files)], untracked };
 }
+
+const parseStatus = (out) => readStatusPaths(out).files;
+const literalPath = (file) => `:(literal)${file}`;
 
 const isSecret = (file) => SECRET_RE.some((re) => re.test(path.posix.basename(file.replace(/\\/g, "/"))));
 
@@ -125,10 +130,10 @@ function createVscodeAdapter({ git, loadRepos, configDir, bashPath, exists = () 
   // ---------- config 변경 원격 저장 ----------
   // 첫 누름: 로컬 상태만 보고 파일 목록·커밋 수를 구한다. 둘째 누름: 같은 상태일 때만 커밋·push한다.
   async function readState() {
-    const files = parseStatus((await run(configDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], "status")).stdout);
+    const { files, untracked } = readStatusPaths((await run(configDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], "status")).stdout);
     const ahead = await run(configDir, ["rev-list", "--count", "@{u}..HEAD"], "rev-list")
       .then((r) => Number.parseInt(r.stdout.trim(), 10), () => stepFail("추적 브랜치가 없어요"));
-    return { files, ahead: Number.isInteger(ahead) ? ahead : 0 };
+    return { files, untracked, ahead: Number.isInteger(ahead) ? ahead : 0 };
   }
 
   const digestOf = (files, ahead) => crypto.createHash("sha256").update(JSON.stringify([[...files].sort(), ahead])).digest("hex");
@@ -145,7 +150,7 @@ function createVscodeAdapter({ git, loadRepos, configDir, bashPath, exists = () 
       if (e instanceof StepError) throw unavailable(e.message);
       throw e;
     }
-    const { files, ahead } = state;
+    const { files, untracked, ahead } = state;
     if (!files.length && ahead === 0) return { kind: "run", runId: git.finished("succeeded", "저장할 변경 없음") };
     const secret = files.find(isSecret);
     if (secret) throw unavailable(`비밀값일 수 있는 파일이 있어 멈췄어요: ${secret}`);
@@ -177,9 +182,12 @@ function createVscodeAdapter({ git, loadRepos, configDir, bashPath, exists = () 
         if (behind > 0) stepFail("원격에 새 커밋이 있어요. 먼저 최신화하세요");
         if (files.length) {
           setStep(2, "변경 파일 담는 중");
-          await run(configDir, ["add", "-A", "--", ...files]);
+          // 새 파일만 인덱스에 표시한다. 삭제·이름 변경의 원래 경로는 HEAD에서 찾을 수 있다.
+          if (untracked.length) {
+            await run(configDir, ["add", "--intent-to-add", "--", ...untracked.map(literalPath)]);
+          }
           setStep(3, "커밋 중");
-          await run(configDir, ["commit", "-m", `chore(config): 변경 저장 (${target})`]);
+          await run(configDir, ["commit", "--only", "-m", `chore(config): 변경 저장 (${target})`, "--", ...files.map(literalPath)]);
         }
         setStep(4, "원격에 올리는 중");
         await run(configDir, ["push"]).catch(orFail("PC에는 저장됨, 원격에는 실패했어요. 다시 누르면 다시 올려요"));

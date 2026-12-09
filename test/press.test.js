@@ -11,6 +11,7 @@ const { createRegistry, createQueue } = require('../app/agent/execution');
 const { createAdapters } = require('../app/agent/adapters');
 const { createProfileStore } = require('../app/agent/profiles');
 const { createPress, createUrlOpener } = require('../app/agent/press');
+const { createInjector } = require('../app/agent/key-injector');
 const { ApiError } = require('../app/agent/http-guard');
 
 const PRESETS = path.join(__dirname, '../app/presets');
@@ -23,7 +24,7 @@ const MAPPING = [
 ];
 
 // order: 실행 순서 기록. failOn: 이 키 조합을 누르면 실패. 지연(sleep)은 즉시 끝나고 기록만 한다.
-function setup(t, { random = () => 0 } = {}) {
+function setup(t, { random = () => 0, platform = 'darwin', loadBindings = () => ({}), injector } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sds-press-'));
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 }));
   const order = [];
@@ -32,8 +33,8 @@ function setup(t, { random = () => 0 } = {}) {
   const adapters = createAdapters({
     studioOne: {
       registry: createRegistry({ loadMapping: () => MAPPING }),
-      loadBindings: () => ({}),
-      injector: {
+      loadBindings,
+      injector: injector || {
         check() {},
         async press(combo) {
           if (state.onPress) await state.onPress(combo);
@@ -41,7 +42,7 @@ function setup(t, { random = () => 0 } = {}) {
           order.push(combo);
         },
       },
-      keyQueue, platform: 'darwin', dryRun: false, log: quiet,
+      keyQueue, platform, dryRun: false, log: quiet,
     },
   });
   const store = createProfileStore({ dataDir, presetsDir: PRESETS, adapters, log: quiet });
@@ -111,6 +112,21 @@ test('묶음은 지연을 거쳐 차례로 실행하고 200 state null이다', a
   const r = await s.tap('m', rev);
   assert.deepEqual([r.status, r.body], [200, { ok: true, state: null }]);
   assert.deepEqual(s.order, [KEY.rec, 'sleep:300', 'open:https://example.com/a?b=1', KEY.stop]);
+});
+
+test('Windows 묶음은 DAW_PROCESS가 없으면 앞 단계의 웹사이트도 열지 않는다', async (t) => {
+  const s = setup(t, {
+    platform: 'win32',
+    loadBindings: () => ({ rec: { win: 'Ctrl+F19' } }),
+    injector: createInjector({ platform: 'win32' }),
+  });
+  assert.equal(s.adapters.get('studio-one').commands().find((c) => c.cid === 'rec').available, true);
+  const rev = s.save([btn('m', { type: 'multi', steps: [{ type: 'website', url: 'https://example.com/' }, cmd('rec')] })]);
+  const result = await s.tap('m', rev);
+  assert.equal(result.status, 409);
+  assert.equal(result.body.code, 'COMMAND_UNAVAILABLE');
+  assert.match(result.body.error, /DAW_PROCESS/);
+  assert.deepEqual(s.order, []);
 });
 
 // ---------- V11 직렬화 ----------
