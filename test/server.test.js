@@ -48,6 +48,7 @@ async function boot(t, opts = {}) {
     dawProcess: opts.dawProcess,
     dryRun: !!opts.dryRun,
     execFile: opts.execFile || ((command, args, options, cb) => { calls.push({ command, args, options }); cb(null, '', ''); }),
+    spawn: opts.spawn,
     now: () => clock.now,
     networkInterfaces: () => ({
       eth0: [{ family: 'IPv4', address: LAN_IP, internal: false }, { family: 'IPv6', address: 'fe80::1', internal: false }],
@@ -440,14 +441,24 @@ test('T18 등록된 키는 셸 없이 osascript 인자 배열로 한 번 실행�
   assert.deepEqual(options, { timeout: 5000 });
 });
 
-test('DRY_RUN도 같은 검사와 대기열을 거쳐 실행 없이 로그만 남긴다', async (t) => {
-  const ctx = await boot(t, { dryRun: true });
-  const { cookie } = await pairDevice(ctx);
-  assert.equal((await call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F20' }, cookie })).status, 400);
-  assert.equal((await call(ctx.port, { method: 'POST', path: '/api/press', json: { key: 'F19' }, cookie })).status, 200);
-  assert.equal(ctx.calls.length, 0);
-  assert.ok(ctx.logger.lines.some((l) => l.includes('[DRY_RUN] F19')));
-});
+for (const platform of ['darwin', 'linux', 'win32']) {
+  test(`DRY_RUN (${platform})은 DAW 없이 유효한 조합만 기록한다`, async (t) => {
+    const keys = ['F19', 'Command+F18', 'Ctrl+F17'];
+    const ctx = await boot(t, {
+      platform,
+      dryRun: true,
+      spawn: () => assert.fail('DRY_RUN에서는 Windows 도우미를 시작하지 않는다'),
+      mapping: [...keys, 'Ctrl+Ctrl+F19'].map((key) => ({ key })),
+    });
+    const { cookie } = await pairDevice(ctx);
+    const press = (key) => call(ctx.port, { method: 'POST', path: '/api/press', json: { key }, cookie });
+    assert.equal((await press('F20')).status, 400);
+    assert.equal((await press('Ctrl+Ctrl+F19')).status, 409);
+    for (const key of keys) assert.equal((await press(key)).status, 200);
+    assert.equal(ctx.calls.length, 0);
+    assert.deepEqual(ctx.logger.lines.filter((l) => l.startsWith('[DRY_RUN]')), keys.map((key) => '[DRY_RUN] ' + key));
+  });
+}
 
 function heldExec() {
   const state = { callbacks: [], active: 0, maxActive: 0, order: [] };

@@ -51,6 +51,17 @@
 | 포그라운드 제한(E2) | 단독 진단에서 `SetForegroundWindow`가 `True`를 돌려줘도 전면이 바뀌지 않았고 `AttachThreadInput` 단계는 `False`였다 | 이 경우 도우미는 키를 보내지 않고 `TARGET_NOT_FOREGROUND`를 낸다. "DAW를 앞으로 가져오기"는 신뢰할 수 없고 **사용자가 이미 앞에 둔 DAW**에서 확실히 동작한다 |
 | 실행 환경 | PowerShell `FullLanguage`, 실행 정책 `CurrentUser=RemoteSigned`, 나머지 `Undefined`. `-ExecutionPolicy Bypass` 없이 도우미가 실행됨 | |
 
+### 3.2 PR #5 리뷰와 CI 수정
+
+| 근거 | 조치 및 검증 |
+| --- | --- |
+| [상주 도우미의 stdout 누적](https://github.com/choise-hun/stream/pull/5#discussion_r4852009872) | Windows 도우미를 `spawn`과 표준 입출력 파이프로 실행. 실제 Node 자식 프로세스에서 응답 누계 1 MiB 초과 후에도 같은 프로세스가 요청을 처리하는 회귀 확인 |
+| [DRY_RUN의 OS·DAW 의존](https://github.com/choise-hun/stream/pull/5#discussion_r4852009876) | Windows·macOS 키 표로 조합을 검사하고 같은 대기열에서 로그를 남김. Linux·Windows·macOS를 지정한 HTTP 테스트에서 DAW 없이 로그를 남기고 잘못된 조합은 거부함을 확인 |
+| [이미 눌린 수식 키](https://github.com/choise-hun/stream/pull/5#discussion_r4852009883) | `SendInput` 직전 Shift·Ctrl·Alt·Windows 키 상태를 확인. 눌린 수식 키가 있으면 전송 없이 기존 `502 INPUT_FAILED`와 재시도 안내를 반환. PowerShell에서 키 상태와 전송 함수를 대체한 검증으로 차단 10건과 정상 1건 확인. 실제 키 입력은 미실행 |
+| [기존 Node 22 CI 실패](https://github.com/choise-hun/stream/actions/runs/48235500498/job/148069497029) | Linux Node 22에서 기존 K5 등 9건 취소 재현. 준비·응답 대기 타이머가 만료까지 이벤트 루프를 유지하도록 수정. `node --test test/*.test.js`는 Linux Node 22.23.5와 Windows Node 26.8.1 각각 60개 통과. 최신 원격 결과는 [PR 검사 탭](https://github.com/choise-hun/stream/pull/5/checks)에 표시 |
+
+Windows에서는 실제 PowerShell 프로세스가 시작되고 존재하지 않는 대상 요청에 `502 TARGET_NOT_FOREGROUND`를 반환하는 것도 확인했다.
+
 ## 4. 미실행·남은 범위
 
 | 항목 | 사유 | 다음 |

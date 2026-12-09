@@ -17,6 +17,7 @@ public static class SdsWin {
     INPUT i = new INPUT(); i.type = 1; i.u.ki.wVk = vk; i.u.ki.dwFlags = up ? 2u : 0u; return i;
   }
   [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -32,6 +33,7 @@ public static class SdsWin {
 "@
 
 $AllowedMods = @(0xA0, 0xA2, 0xA4)   # LShift, LCtrl, LAlt
+$ModifierKeys = @(0x10, 0x11, 0x12, 0x5B, 0x5C) # Shift, Ctrl, Alt (either side), LWin, RWin
 $attachOk = ($env:SDS_FG_ATTACH -ne '0')
 
 function Write-Reply($obj) { [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress)) }
@@ -120,13 +122,18 @@ function Invoke-Press($req) {
   if ($elev -eq $true -and $selfElevated -ne $true) {
     return @{ id = $id; ok = $false; code = 'INPUT_FAILED'; detail = 'target is elevated (UIPI)' }
   }
-  # 전송 직전 한 번 더 확인한다(명세 C1b-D5).
-  if (-not (Test-Front $target)) { return @{ id = $id; ok = $false; code = 'TARGET_NOT_FOREGROUND' } }
   $list = @()
   foreach ($m in $mods) { $list += New-KeyInput $m $false }
   $list += New-KeyInput $key $false
   $list += New-KeyInput $key $true
   for ($k = $mods.Count - 1; $k -ge 0; $k--) { $list += New-KeyInput $mods[$k] $true }
+  # 전송 직전에 앞 창과 이미 눌린 수식 키를 확인한다. 사용자가 누른 키는 건드리지 않는다.
+  if (-not (Test-Front $target)) { return @{ id = $id; ok = $false; code = 'TARGET_NOT_FOREGROUND' } }
+  foreach ($vk in $ModifierKeys) {
+    if ([SdsWin]::GetAsyncKeyState($vk) -lt 0) {
+      return @{ id = $id; ok = $false; code = 'INPUT_FAILED'; detail = 'modifier held' }
+    }
+  }
   $sent = Send-Inputs $list
   if ($sent -ne $list.Count) {
     $rel = @(New-KeyInput $key $true)
