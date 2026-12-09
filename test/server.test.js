@@ -44,6 +44,8 @@ async function boot(t, opts = {}) {
     dataDir: path.join(root, 'data'),
     mappingPath,
     dawBundleId: 'com.test.daw',
+    platform: opts.platform || 'darwin',
+    dawProcess: opts.dawProcess,
     dryRun: !!opts.dryRun,
     execFile: opts.execFile || ((command, args, options, cb) => { calls.push({ command, args, options }); cb(null, '', ''); }),
     now: () => clock.now,
@@ -411,12 +413,13 @@ test('T17 매핑에 없거나 형식이 틀린 키는 400이고 실행되지 않
   assert.equal(ctx.calls.length, 0);
 });
 
-test('T17 매핑에는 있지만 키 표에 없는 조합은 실행하지 않고 500이다', async (t) => {
+test('T17 매핑에는 있지만 키 표에 없는 조합은 실행하지 않고 409다', async (t) => {
   const ctx = await boot(t, { mapping: [{ key: 'constructor', name: 'x' }, { key: 'Meta+F19', name: 'y' }, { key: 'toString+F19', name: 'z' }] });
   const { cookie } = await pairDevice(ctx);
   for (const key of ['constructor', 'Meta+F19', 'toString+F19']) {
     const r = await call(ctx.port, { method: 'POST', path: '/api/press', json: { key }, cookie });
-    assert.equal(r.status, 500, key);
+    assert.equal(r.status, 409, key);
+    assert.deepEqual(r.json, { ok: false, error: '이 PC(macOS)에서 쓸 수 없는 키입니다' });
   }
   assert.equal(ctx.calls.length, 0);
 });
@@ -430,11 +433,10 @@ test('T18 등록된 키는 셸 없이 osascript 인자 배열로 한 번 실행�
   const [{ command, args, options }] = ctx.calls;
   assert.equal(command, 'osascript');
   assert.ok(Array.isArray(args) && args.every((a) => typeof a === 'string'));
-  assert.deepEqual(args.filter((_, i) => i % 2 === 0), ['-e', '-e', '-e']);
-  assert.deepEqual(args.filter((_, i) => i % 2 === 1), [
-    'tell application id "com.test.daw" to activate', 'delay 0.05',
-    'tell application "System Events" to key code 80 using {command down, shift down}',
-  ]);
+  assert.ok(args.filter((_, i) => i % 2 === 0).every((a) => a === '-e'));
+  const lines = args.filter((_, i) => i % 2 === 1);
+  assert.equal(lines.at(-1), 'tell application "System Events" to key code 80 using {command down, shift down}');
+  assert.ok(lines.some((l) => l.includes('TARGET_NOT_FOREGROUND')), '앞 창 확인 줄이 있다');
   assert.deepEqual(options, { timeout: 5000 });
 });
 
@@ -469,7 +471,9 @@ test('T19 실행은 동시에 하나뿐이고 앞 실행의 실패가 뒤 실행
   await new Promise(setImmediate);
   assert.equal(held.callbacks.length, 1, '앞 실행이 끝나기 전에는 다음이 시작되지 않는다');
   held.callbacks[0](new Error('fail'), 'access denied');
-  assert.deepEqual((await first).json, { ok: false, error: 'access denied' });
+  const failed = await first;
+  assert.equal(failed.status, 502);
+  assert.ok(!failed.text.includes('access denied'), '내부 오류 문구는 응답에 넣지 않는다');
   await until(() => held.callbacks.length === 2);
   held.callbacks[1]();
   await until(() => held.callbacks.length === 3);
@@ -566,8 +570,9 @@ test('T22 findByCid는 정확히 하나일 때만 항목을 돌려준다', () =>
   for (const bad of [undefined, null, 1, {}, ['one']]) assert.equal(registry.findByCid(bad), null);
   assert.equal(registry.findByKey('constructor'), null);
   assert.equal(registry.findByKey(undefined), null);
-  assert.equal(keyScript('constructor', 'x'), null);
-  assert.equal(keyScript('F19', 'x').length, 3);
+  assert.equal(keyScript('constructor', 'com.x.y'), null);
+  assert.equal(keyScript('F19', 'x"y'), null);
+  assert.equal(keyScript('F19', 'com.x.y').length, 10);
 });
 
 // ---------- 정적 파일: T23·T24 ----------
