@@ -1,0 +1,105 @@
+{
+ "format": "streamdeckstyle.profile",
+ "version": 1,
+ "presetId": "vscode-dev",
+ "sourceProfileId": null,
+ "profile": {
+  "name": "VS Code",
+  "adapter": "vscode",
+  "layouts": {
+   "phone": {
+    "cols": 4,
+    "rows": 6,
+    "pages": [
+     {
+      "id": "p1",
+      "name": "Git",
+      "slots": [
+       {
+        "id": "b1",
+        "label": "최신화",
+        "action": {
+         "type": "command",
+         "cid": "vscode.sync-remote",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b2",
+        "label": "config 저장",
+        "action": {
+         "type": "command",
+         "cid": "vscode.save-config",
+         "repoId": null
+        }
+       }
+      ]
+     }
+    ],
+    "folders": []
+   },
+   "tablet": {
+    "cols": 8,
+    "rows": 4,
+    "pages": [
+     {
+      "id": "p1",
+      "name": "Git",
+      "slots": [
+       {
+        "id": "b1",
+        "label": "최신화",
+        "action": {
+         "type": "command",
+         "cid": "vscode.sync-remote",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b2",
+        "label": "config 저장",
+        "action": {
+         "type": "command",
+         "cid": "vscode.save-config",
+         "repoId": null
+        }
+       }
+      ]
+     }
+    ],
+    "folders": []
+   },
+   "desktop": {
+    "cols": 8,
+    "rows": 4,
+    "pages": [
+     {
+      "id": "p1",
+      "name": "Git",
+      "slots": [
+       {
+        "id": "b1",
+        "label": "최신화",
+        "action": {
+         "type": "command",
+         "cid": "vscode.sync-remote",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b2",
+        "label": "config 저장",
+        "action": {
+         "type": "command",
+         "cid": "vscode.save-config",
+         "repoId": null
+        }
+       }
+      ]
+     }
+    ],
+    "folders": []
+   }
+  }
+ }
+}
