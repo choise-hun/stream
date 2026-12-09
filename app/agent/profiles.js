@@ -11,6 +11,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const REPO_RE = /^[a-z0-9-]{1,32}$/;
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
+const URL_LIMIT = 2048;
+const LEGACY_URL_LIMIT = URL_LIMIT * 10; // 직렬화 전 길이만 검사한 파일의 UTF-8 퍼센트 인코딩을 수용한다.
 const PRESET_ID = "studio-one-default";
 
 const bad = (m) => new ApiError(400, "INVALID_REQUEST", m);
@@ -27,8 +29,9 @@ function cleanName(v, what = "프로파일") {
   return t;
 }
 
-function cleanUrl(v) {
-  if (typeof v !== "string" || v.length > 2048 || CONTROL_RE.test(v)) throw badAction("웹사이트 주소가 올바르지 않습니다");
+function cleanUrl(v, { legacy = false } = {}) {
+  const limit = legacy ? LEGACY_URL_LIMIT : URL_LIMIT;
+  if (typeof v !== "string" || v.length > limit || CONTROL_RE.test(v)) throw badAction("웹사이트 주소가 올바르지 않습니다");
   let u;
   try {
     u = new URL(v);
@@ -38,6 +41,7 @@ function cleanUrl(v) {
   if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) {
     throw badAction("http·https 주소만 쓸 수 있고 사용자 정보는 넣을 수 없습니다");
   }
+  if (u.href.length > limit) throw badAction("웹사이트 주소가 너무 길어요");
   return u.href;
 }
 
@@ -92,7 +96,7 @@ function cleanAction(a, c, mode = "top") {
       if (![100, 75, 50, 25].includes(a.level)) throw bad("밝기는 100·75·50·25 중 하나여야 합니다");
       return { type: t, level: a.level };
     case "website":
-      return { type: t, url: cleanUrl(a.url) };
+      return { type: t, url: cleanUrl(a.url, { legacy: c.legacyUrls === true || c.legacyUrls?.has(a.url) }) };
     case "delay":
       if (!isInt(a.ms, 0, 5000)) throw bad("지연은 0~5000ms여야 합니다");
       return { type: t, ms: a.ms };
@@ -111,7 +115,7 @@ function cleanAction(a, c, mode = "top") {
 }
 
 // 저장·가져오기·이전에 공통으로 쓰는 검사. 정리된 배치({ cols, rows, pages, folders })를 돌려준다.
-function validateLayout(layout, { adapter, ownerOf }) {
+function validateLayout(layout, { adapter, ownerOf, legacyUrls }) {
   if (!isObj(layout)) throw bad("배치는 객체여야 합니다");
   if (!isInt(layout.cols, 2, 10) || !isInt(layout.rows, 2, 10)) throw bad("cols·rows는 2~10의 정수여야 합니다");
   const rawFolders = layout.folders === undefined ? [] : layout.folders;
@@ -128,7 +132,7 @@ function validateLayout(layout, { adapter, ownerOf }) {
   const pages = layout.pages.map((p) => ({ ...head(p, "페이지"), raw: p.slots }));
   const folders = rawFolders.map((f) => ({ ...head(f, "폴더"), raw: f.slots }));
 
-  const ctx = { adapter, ownerOf, pageIds: new Set(pages.map((p) => p.id)), folderIds: new Set(folders.map((f) => f.id)), inFolder: false };
+  const ctx = { adapter, ownerOf, legacyUrls, pageIds: new Set(pages.map((p) => p.id)), folderIds: new Set(folders.map((f) => f.id)), inFolder: false };
   const buttonIds = new Set();
   const slots = (raw, inFolder) => raw.map((b) => {
     if (b === null) return null;
@@ -144,6 +148,23 @@ function validateLayout(layout, { adapter, ownerOf }) {
     pages: pages.map((p) => ({ id: p.id, name: p.name, slots: slots(p.raw, false) })),
     folders: folders.map((f) => ({ id: f.id, name: f.name, slots: slots(f.raw, true) })),
   };
+}
+
+function storedUrls(layout) {
+  const urls = new Set();
+  function collect(action) {
+    if (action.type === "website" && action.url.length > URL_LIMIT) urls.add(action.url);
+    if (action.type === "multi") action.steps.forEach(collect);
+    if (action.type === "multiSwitch") {
+      action.first.forEach(collect);
+      action.second.forEach(collect);
+    }
+    if (action.type === "random") action.choices.forEach(collect);
+  }
+  for (const group of [...layout.pages, ...layout.folders]) {
+    for (const button of group.slots) if (button) collect(button.action);
+  }
+  return urls;
 }
 
 // 가져오기·프리셋용: 페이지·폴더·버튼 ID와 참조를 새로 만들고, 자기 자신을 가리키는 profile 동작을 새 ID로 바꾼다.
@@ -289,7 +310,7 @@ function createProfileStore({ dataDir, presetsDir, adapters, uuid = crypto.rando
         const layout = p.layouts[device];
         if (!isObj(layout) || !Number.isInteger(layout.revision) || layout.revision < 1 || !Array.isArray(layout.folders)) throw corrupt();
         // 현재 PC의 명령 등록 상태는 저장 파일의 구조와 별개다. 어댑터 소유권은 저장·실행 시 검사한다.
-        validateLayout(layout, { adapter: p.adapter, ownerOf: () => undefined });
+        validateLayout(layout, { adapter: p.adapter, ownerOf: () => undefined, legacyUrls: true });
       }
     } catch (e) {
       throw e instanceof ApiError ? corrupt() : e;
@@ -351,7 +372,8 @@ function createProfileStore({ dataDir, presetsDir, adapters, uuid = crypto.rando
       if (!DEVICES.includes(device)) throw bad("기기 종류가 올바르지 않습니다");
       if (!Number.isInteger(baseRevision)) throw bad("baseRevision이 올바르지 않습니다");
       const p = read(id);
-      const clean = validateLayout(layout, { adapter: p.adapter, ownerOf: adapters.snapshot() });
+      const legacyUrls = storedUrls(p.layouts[device]);
+      const clean = validateLayout(layout, { adapter: p.adapter, ownerOf: adapters.snapshot(), legacyUrls });
       const current = p.layouts[device].revision;
       if (baseRevision !== current) throw new ApiError(409, "LAYOUT_CONFLICT", "다른 곳에서 먼저 바뀌었어요. 다시 불러오세요.", { revision: current });
       p.layouts[device] = { revision: current + 1, ...clean };

@@ -77,6 +77,7 @@ function world(t, { realGit = true, exec, now } = {}) {
     configDir: config.work,
     bashPath: BASH,
     exists: realGit ? fs.existsSync : () => true,
+    isWorkTree: realGit ? undefined : () => true,
     platform: process.platform,
     now: now || (() => clock.now),
     randomToken: tokens,
@@ -265,6 +266,63 @@ test('V4 확인 토큰: 재사용·만료·두 누름 사이의 파일 변경은
   assert.equal(remoteCount(w), before);
 });
 
+test('DEF-001 같은 경로를 편집하면 새 확인이 필요하고 fetch 중에 바뀌어도 커밋하지 않는다', async (t) => {
+  let changeAtFetch = false;
+  const w = world(t, {
+    exec(file, args, options, cb) {
+      if (changeAtFetch && file === 'git' && args[0] === 'fetch') write(options.cwd, 'a.txt', 'third draft\n');
+      execFile(file, args, options, cb);
+    },
+  });
+  write(w.config.work, 'a.txt', 'first draft\n');
+  const first = await confirmError(w.press('vscode.save-config'));
+  write(w.config.work, 'a.txt', 'second draft\n');
+  const second = await confirmError(w.press('vscode.save-config', { confirmToken: first.token }));
+  assert.deepEqual(second.files, first.files);
+  assert.notEqual(second.token, first.token);
+  const head = git(w.config.work, 'rev-parse', 'HEAD');
+  const remote = remoteCount(w);
+  changeAtFetch = true;
+  const { runId } = await w.press('vscode.save-config', { confirmToken: second.token });
+  const run = await finish(w.runner, runId);
+  assert.deepEqual([run.status, run.code], ['failed', 'CONFIRM_REQUIRED']);
+  assert.equal(git(w.config.work, 'rev-parse', 'HEAD'), head);
+  assert.equal(remoteCount(w), remote);
+  assert.equal(git(w.config.work, 'diff', '--cached', '--name-only'), '');
+});
+
+test('DEF-001 커밋은 확인한 사본을 쓰고 그 뒤 편집은 로컬 작업 파일에 남긴다', async (t) => {
+  const w = world(t, {
+    exec(file, args, options, cb) {
+      if (file === 'git' && (args[0] === 'commit' || args[1] === 'commit')) write(options.cwd, 'a.txt', 'next draft\n');
+      execFile(file, args, options, cb);
+    },
+  });
+  write(w.config.work, 'a.txt', 'confirmed draft\n');
+  const confirm = await confirmError(w.press('vscode.save-config'));
+  const { runId } = await w.press('vscode.save-config', { confirmToken: confirm.token });
+  const run = await finish(w.runner, runId);
+  assert.equal(run.status, 'succeeded', run.message);
+  assert.equal(git(w.config.origin, 'show', 'main:a.txt'), 'confirmed draft');
+  assert.equal(fs.readFileSync(path.join(w.config.work, 'a.txt'), 'utf8'), 'next draft\n');
+  assert.equal(git(w.config.work, 'status', '--porcelain'), 'M a.txt');
+});
+
+test('DEF-001 같은 수의 로컬 커밋이어도 브랜치와 HEAD가 바뀌면 새 확인이 필요하다', async (t) => {
+  const w = world(t);
+  write(w.config.work, 'a.txt', 'first local commit\n');
+  git(w.config.work, 'commit', '-am', 'draft 1');
+  const first = await confirmError(w.press('vscode.save-config'));
+  git(w.config.work, 'checkout', '-b', 'new-draft', 'origin/main');
+  write(w.config.work, 'a.txt', 'different local commit\n');
+  git(w.config.work, 'commit', '-am', 'draft 2');
+  const remote = remoteCount(w);
+  const second = await confirmError(w.press('vscode.save-config', { confirmToken: first.token }));
+  assert.deepEqual(second.files, []);
+  assert.notEqual(second.token, first.token);
+  assert.equal(remoteCount(w), remote);
+});
+
 test('V5 확인한 뒤 원격에 새 커밋이 생기면 커밋하기 전에 실패하고 로컬 커밋은 0개다', async (t) => {
   const w = world(t);
   twoChanges(w);
@@ -347,7 +405,7 @@ test('V8 같은 명령이 실행 중이면 ALREADY_RUNNING이고 다른 저장�
   const adapter = createVscodeAdapter({
     git: w.runner,
     loadRepos: () => ({ repos: [{ repoId: 'a', name: 'a', path: path.resolve('/x/a') }, { repoId: 'b', name: 'b', path: path.resolve('/x/b') }] }),
-    configDir: path.resolve('/x/config'), bashPath: BASH, exists: () => true, log: quiet,
+    configDir: path.resolve('/x/config'), bashPath: BASH, exists: () => true, isWorkTree: () => true, log: quiet,
   });
   const go = (repoId) => adapter.execute('vscode.sync-remote', { ...CTX, repoId });
   const first = await go('a');
@@ -370,24 +428,35 @@ test('V8 같은 명령이 실행 중이면 ALREADY_RUNNING이고 다른 저장�
 });
 
 test('V9 모든 외부 호출은 배열 인자·셸 없음·GIT_TERMINAL_PROMPT=0·60초 제한이다', async (t) => {
-  const exec = fakeExec({ reply: (args) => ({ stdout: args[0] === 'status' ? ' M a.txt\0?? b.txt\0' : args[0] === 'rev-list' ? '0\n' : '' }) });
-  const w = world(t, { realGit: false, exec });
-  await finish(w.runner, (await w.press('vscode.sync-remote', { repoId: 'stream' })).runId);
+  const calls = [];
+  const w = world(t, {
+    exec(file, args, options, cb) {
+      calls.push({ file, args, options });
+      if (file === BASH) return cb(null, '', '');
+      execFile(file, args, options, cb);
+    },
+  });
+  assert.equal((await finish(w.runner, (await w.press('vscode.sync-remote', { repoId: 'stream' })).runId)).status, 'succeeded');
+  twoChanges(w);
   const confirm = await confirmError(w.press('vscode.save-config'));
-  await finish(w.runner, (await w.press('vscode.save-config', { confirmToken: confirm.token })).runId);
-  assert.ok(exec.calls.length >= 12);
-  for (const c of exec.calls) {
+  const run = await finish(w.runner, (await w.press('vscode.save-config', { confirmToken: confirm.token })).runId);
+  assert.equal(run.status, 'succeeded', run.message);
+  assert.ok(calls.length >= 12);
+  for (const c of calls) {
     assert.ok(Array.isArray(c.args) && c.args.every((a) => typeof a === 'string'), c.file);
     assert.ok(c.file === 'git' || c.file === BASH, c.file);
     assert.equal(c.options.shell, undefined);
     assert.equal(c.options.env.GIT_TERMINAL_PROMPT, '0');
     assert.equal(c.options.timeout, 60000);
   }
-  const verbs = exec.calls.filter((c) => c.file === 'git').map((c) => c.args[0]);
-  assert.deepEqual(verbs.slice(-5), ['fetch', 'rev-list', 'add', 'commit', 'push']);
-  assert.deepEqual(exec.calls.find((c) => c.args[0] === 'add').args, ['add', '--intent-to-add', '--', ':(literal)b.txt']);
-  assert.deepEqual(exec.calls.find((c) => c.args[0] === 'commit').args,
+  const writeCalls = calls.filter((c) => c.args[0].startsWith('--work-tree='));
+  const [add, commit] = writeCalls.map((c) => c.args);
+  assert.equal(writeCalls.length, 2);
+  assert.equal(add[0], commit[0], '등록과 커밋은 확인 사본을 같이 쓴다');
+  assert.deepEqual(add.slice(1), ['add', '--intent-to-add', '--', ':(literal)b.txt']);
+  assert.deepEqual(commit.slice(1),
     ['commit', '--only', '-m', `chore(config): 변경 저장 (${OS_NAME})`, '--', ':(literal)a.txt', ':(literal)b.txt']);
+  assert.deepEqual(calls.at(-1).args, ['push', '--', 'origin', `${git(w.config.work, 'rev-parse', 'HEAD')}:refs/heads/main`]);
 });
 
 test('실행 시간이 넘어 중단되면 실행 기록 코드는 EXECUTION_TIMEOUT이다', async (t) => {
@@ -395,6 +464,16 @@ test('실행 시간이 넘어 중단되면 실행 기록 코드는 EXECUTION_TIM
   const w = world(t, { realGit: false, exec: fakeExec({ reply: () => ({ error: killed }) }) });
   const run = await finish(w.runner, (await w.press('vscode.sync-remote', { repoId: 'stream' })).runId);
   assert.deepEqual([run.status, run.code], ['failed', 'EXECUTION_TIMEOUT']);
+});
+
+test('DEF-003 저장 사전 조회에서 status 또는 rev-list 시간 초과는 504로 전파된다', async (t) => {
+  const killed = Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' });
+  for (const verb of ['status', 'rev-list']) {
+    const exec = fakeExec({ reply: (args) => args[0] === verb ? { error: killed } : { stdout: '' } });
+    const w = world(t, { realGit: false, exec });
+    await assert.rejects(w.press('vscode.save-config'), { status: 504, code: 'EXECUTION_TIMEOUT' });
+    assert.deepEqual(exec.calls.map((c) => c.args[0]), verb === 'status' ? ['status'] : ['status', 'rev-list']);
+  }
 });
 
 test('실행 기록은 끝난 뒤 10분이 지나면 사라진다', async (t) => {
