@@ -9,8 +9,12 @@ const os = require("os");
 const { execFile: nodeExecFile } = require("child_process");
 const guard = require("./agent/http-guard");
 const { createPairing } = require("./agent/pairing");
-const { KEY_CODES, MODIFIERS, WIN_VK, WIN_MODIFIERS, parseCombo, createRegistry, createQueue } = require("./agent/execution");
+const { createRegistry, createQueue } = require("./agent/execution");
 const { createInjector } = require("./agent/key-injector");
+const { createKeyRunner } = require("./agent/adapters/studio-one");
+const { createAdapters } = require("./agent/adapters");
+const { createProfileStore } = require("./agent/profiles");
+const { createPress } = require("./agent/press");
 
 const { ApiError } = guard;
 const COOKIE_NAME = "sds_device";
@@ -37,7 +41,9 @@ function createAgent(options = {}) {
   const networkInterfaces = options.networkInterfaces || os.networkInterfaces;
   const hostname = options.hostname || os.hostname;
   const log = options.log || console;
+  const presetsDir = options.presetsDir || path.join(root, "presets");
   const layoutPath = path.join(dataDir, "layout.json");
+  const bindingsPath = path.join(dataDir, "bindings", "studio-one.json");
 
   function loadMapping() {
     try {
@@ -51,8 +57,29 @@ function createAgent(options = {}) {
   const registry = createRegistry({ loadMapping });
   // 잘못된 DAW_BUNDLE_ID·DAW_PROCESS는 여기서 예외로 시작을 막는다.
   const injector = createInjector({ platform: options.platform, execFile, spawn: options.spawn, dawBundleId, dawProcess, log });
-  const keyQueue = createQueue({ maxWaiting: MAX_WAITING }); // Git 대기열은 C2가 따로 만든다
+  const keyQueue = createQueue({ maxWaiting: MAX_WAITING }); // Git 대기열은 C2b가 따로 만든다
   const pairing = createPairing({ dataDir, now, log });
+  const runKey = createKeyRunner({ injector, keyQueue, dryRun, log });
+
+  // PC의 OS별 키 파일. 없으면 {}, 읽을 수 없으면 null(mapping.json의 mac 키만 쓴다). 파일은 고치지 않는다.
+  function loadBindings() {
+    try {
+      const file = JSON.parse(fs.readFileSync(bindingsPath, "utf8"));
+      const b = file && file.bindings;
+      if (b && typeof b === "object" && !Array.isArray(b)) return b;
+      log.error("키 파일 모양이 올바르지 않습니다:", bindingsPath);
+    } catch (e) {
+      if (e.code === "ENOENT") return {};
+      log.error("키 파일을 읽지 못했습니다:", bindingsPath, e.message);
+    }
+    return null;
+  }
+
+  const adapters = createAdapters({
+    studioOne: { registry, loadBindings, injector, keyQueue, platform: options.platform || process.platform, dryRun, log, runKey },
+  });
+  const store = createProfileStore({ dataDir, presetsDir, adapters, uuid: options.uuid, log });
+  const press = createPress({ store, adapters, now });
 
   // 콘솔에 보여 주는 주소와 Host 허용 목록은 같은 함수에서 만든다. 요청마다 다시 읽는다.
   function hostNames() {
@@ -82,25 +109,8 @@ function createAgent(options = {}) {
 
   function sendError(res, kind, err, extra) {
     if (kind === "static") return send(res, err.status, err.message, "text/plain; charset=utf-8", extra);
-    const body = kind === "v1" ? { ok: false, error: err.message, code: err.code } : { ok: false, error: err.message };
+    const body = kind === "v1" ? { ok: false, error: err.message, code: err.code, ...err.extra } : { ok: false, error: err.message };
     return send(res, err.status, body, undefined, extra);
-  }
-
-  function runKey(item, combo, signal) {
-    if (dryRun) {
-      if (!parseCombo(KEY_CODES, MODIFIERS, combo) && !parseCombo(WIN_VK, WIN_MODIFIERS, combo)) {
-        throw new ApiError(409, "COMMAND_UNAVAILABLE", "쓸 수 없는 키 조합입니다");
-      }
-    } else {
-      injector.check(combo); // 이 PC에서 쓸 수 없는 조합은 대기열에 넣지 않고 409
-    }
-    return keyQueue.enqueue(() => {
-      if (dryRun) {
-        log.log("[DRY_RUN]", combo);
-        return undefined;
-      }
-      return injector.press(combo);
-    }, { signal });
   }
 
   const cookieValue = (token) => `${COOKIE_NAME}=${token}; Max-Age=31536000; ${COOKIE_ATTRS}`;
@@ -172,6 +182,43 @@ function createAgent(options = {}) {
         return send(res, 200, { ok: true }, undefined, segments[4] === device.id ? { "Set-Cookie": clearCookie } : {});
       }
 
+      const seg = segments.slice(3); // /api/v1/<seg...>
+      const profileId = seg[0] === "profiles" ? seg[1] : undefined;
+      const isDevicesPath = seg.length === 4 && seg[2] === "layouts";
+      if (route === "GET /api/v1/commands") {
+        const adapterId = url.searchParams.get("adapter");
+        if (!adapters.ids.includes(adapterId)) throw new ApiError(400, "INVALID_REQUEST", "adapter가 올바르지 않습니다");
+        return send(res, 200, { ok: true, commands: adapters.get(adapterId).commands() });
+      }
+      if (route === "GET /api/v1/presets") return send(res, 200, { ok: true, presets: store.presets() });
+      if (route === "GET /api/v1/profiles") return send(res, 200, { ok: true, profiles: store.list() });
+      if (route === "POST /api/v1/profiles") {
+        const body = await guard.readJson(req, BODY_LIMIT);
+        return send(res, 201, { ok: true, profile: store.create({ presetId: body.presetId, name: body.name }) });
+      }
+      if (route === "POST /api/v1/profiles/import") {
+        return send(res, 201, { ok: true, profile: store.import(await guard.readJson(req, BODY_LIMIT)) });
+      }
+      if (seg[0] === "profiles" && seg.length === 2 && method === "GET") return send(res, 200, { ok: true, profile: store.get(profileId) });
+      if (seg[0] === "profiles" && seg.length === 2 && method === "PATCH") {
+        const body = await guard.readJson(req, BODY_LIMIT);
+        return send(res, 200, { ok: true, profile: store.rename(profileId, body.name) });
+      }
+      if (seg[0] === "profiles" && seg.length === 2 && method === "DELETE") {
+        store.remove(profileId);
+        return send(res, 200, { ok: true });
+      }
+      if (seg[0] === "profiles" && seg.length === 3 && seg[2] === "export" && method === "GET") return send(res, 200, store.export(profileId));
+      if (seg[0] === "profiles" && isDevicesPath && method === "PUT") {
+        const body = await guard.readJson(req, BODY_LIMIT);
+        return send(res, 200, { ok: true, revision: store.saveLayout(profileId, seg[3], body.baseRevision, body.layout) });
+      }
+      if (route === "POST /api/v1/press") {
+        const body = await guard.readJson(req, BODY_LIMIT);
+        const result = await press({ ...body, deviceId: device.id, signal: controller.signal });
+        return send(res, result.status, result.body);
+      }
+
       // ----- 기존 API -----
       if (route === "GET /api/plugins") return send(res, 200, loadMapping());
       if (route === "GET /api/layout") return send(res, 200, readLayout());
@@ -202,7 +249,7 @@ function createAgent(options = {}) {
         const item = registry.findByKey(key);
         if (!item) throw new ApiError(400, "INVALID_REQUEST", "매핑에 없는 키");
         const t = now();
-        await runKey(item, key, controller.signal);
+        await runKey(key, controller.signal);
         log.log(`▶ ${item.name} (${key}) ${now() - t}ms`);
         return send(res, 200, { ok: true });
       }

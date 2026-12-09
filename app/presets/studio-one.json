@@ -1,0 +1,48 @@
+{
+ "format": "streamdeckstyle.profile",
+ "version": 1,
+ "presetId": "studio-one-default",
+ "sourceProfileId": null,
+ "profile": {
+  "name": "Studio One",
+  "adapter": "studio-one",
+  "layouts": {
+   "phone": {
+    "cols": 4,
+    "rows": 6,
+    "pages": [
+     {
+      "id": "p1",
+      "name": "메인",
+      "slots": []
+     }
+    ],
+    "folders": []
+   },
+   "tablet": {
+    "cols": 8,
+    "rows": 4,
+    "pages": [
+     {
+      "id": "p1",
+      "name": "메인",
+      "slots": []
+     }
+    ],
+    "folders": []
+   },
+   "desktop": {
+    "cols": 8,
+    "rows": 4,
+    "pages": [
+     {
+      "id": "p1",
+      "name": "메인",
+      "slots": []
+     }
+    ],
+    "folders": []
+   }
+  }
+ }
+}
