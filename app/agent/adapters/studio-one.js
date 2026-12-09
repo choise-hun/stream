@@ -38,6 +38,7 @@ function createKeyRunner({ injector, keyQueue, dryRun, log = console }) {
     check(combo);
     return send(combo);
   };
+  runKey.check = check;
   return runKey;
 }
 
@@ -110,6 +111,12 @@ function createStudioOneAdapter(deps) {
   }
 
   const text = (v) => (typeof v === "string" ? v : "");
+  const requireCombo = (cid) => {
+    const e = resolve().get(cid);
+    if (!e) throw unavailable("이 PC에 없는 명령입니다");
+    if (!e.combo) throw unavailable(e.reason);
+    return e.combo;
+  };
 
   return {
     id: "studio-one",
@@ -124,11 +131,12 @@ function createStudioOneAdapter(deps) {
         needsConfirm: false,
       }));
     },
+    check(cid) {
+      runKey.check(requireCombo(cid));
+    },
     async execute(cid, ctx = {}) {
-      const e = resolve().get(cid);
-      if (!e) throw unavailable("이 PC에 없는 명령입니다");
-      if (!e.combo) throw unavailable(e.reason);
-      await (ctx.direct ? runKey.direct(e.combo) : runKey(e.combo, ctx.signal));
+      const combo = requireCombo(cid);
+      await (ctx.direct ? runKey.direct(combo) : runKey(combo, ctx.signal));
       return { kind: "done" };
     },
   };
