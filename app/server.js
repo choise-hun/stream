@@ -6,170 +6,249 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const { execFile } = require("child_process");
+const { execFile: nodeExecFile } = require("child_process");
+const guard = require("./agent/http-guard");
+const { createPairing } = require("./agent/pairing");
+const { keyScript, createRegistry, createQueue } = require("./agent/execution");
 
-const PORT = Number(process.env.PORT || 8420);
-const DRY_RUN = !!process.env.DRY_RUN;
-const ROOT = __dirname;
-const PUBLIC = path.join(ROOT, "public");
-const DATA = path.join(ROOT, "data");
-const MAPPING = process.env.MAPPING || path.join(ROOT, "..", "out", "mapping.json");
-const LAYOUT = path.join(DATA, "layout.json");
-const DAW_BUNDLE_ID = process.env.DAW_BUNDLE_ID || "com.fender.studioapp"; // Studio Pro 8
-
-// macOS 가상 키코드 (Carbon Events.h)
-const KEY_CODES = {
-  F1: 122, F2: 120, F3: 99, F4: 118, F5: 96, F6: 97, F7: 98, F8: 100, F9: 101, F10: 109,
-  F11: 103, F12: 111, F13: 105, F14: 107, F15: 113, F16: 106, F17: 64, F18: 79, F19: 80, F20: 90,
-};
-const MODIFIERS = { Command: "command down", Shift: "shift down", Option: "option down", Control: "control down" };
-
-function loadMapping() {
-  try {
-    return JSON.parse(fs.readFileSync(MAPPING, "utf8"));
-  } catch (e) {
-    console.error("mapping.json을 읽지 못했습니다:", MAPPING, e.message);
-    return [];
-  }
-}
-
-// "Command+Control+F19" -> AppleScript
-function keyScript(combo) {
-  const parts = combo.split("+");
-  const key = parts.pop();
-  const code = KEY_CODES[key];
-  if (code === undefined || !parts.every((m) => MODIFIERS[m])) return null;
-  const using = parts.length ? ` using {${parts.map((m) => MODIFIERS[m]).join(", ")}}` : "";
-  return [
-    `tell application id "${DAW_BUNDLE_ID}" to activate`,
-    `delay 0.05`,
-    `tell application "System Events" to key code ${code}${using}`,
-  ];
-}
-
-let queue = Promise.resolve(); // 키 입력은 한 번에 하나씩
-function pressKey(combo) {
-  const lines = keyScript(combo);
-  if (!lines) return Promise.reject(new Error("지원하지 않는 키: " + combo));
-  if (DRY_RUN) {
-    console.log("[DRY_RUN]", combo);
-    return Promise.resolve();
-  }
-  const args = lines.flatMap((l) => ["-e", l]);
-  const execution = queue.then(
-    () =>
-      new Promise((resolve, reject) =>
-        execFile("osascript", args, { timeout: 5000 }, (err, _o, stderr) =>
-          err ? reject(new Error(stderr.trim() || err.message)) : resolve()
-        )
-      )
-  );
-  // 다음 키 입력은 직전 실행의 성공 여부와 무관하게 순서를 기다린다.
-  queue = execution.then(() => undefined, () => undefined);
-  return execution;
-}
-
-function readLayout() {
-  try {
-    return fs.readFileSync(LAYOUT, "utf8");
-  } catch (e) {
-    if (e.code === "ENOENT") return null;
-    throw e;
-  }
-}
-
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let s = "";
-    req.on("data", (c) => {
-      s += c;
-      if (s.length > 2e6) req.destroy();
-    });
-    req.on("end", () => {
-      try {
-        resolve(s ? JSON.parse(s) : {});
-      } catch (e) {
-        reject(e);
-      }
-    });
-  });
-}
-
-function send(res, code, body, type = "application/json; charset=utf-8") {
-  res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
-  res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
-}
+const { ApiError } = guard;
+const COOKIE_NAME = "sds_device";
+const COOKIE_ATTRS = "Path=/; HttpOnly; SameSite=Strict";
+const BODY_LIMIT = 2e6;
+const PAIR_BODY_LIMIT = 4096;
+const MAX_WAITING = 20;
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png",
 };
 
-const server = http.createServer(async (req, res) => {
-  try {
-    let url;
-    try {
-      url = new URL(req.url, "http://x");
-    } catch (e) {
-      if (!(e instanceof TypeError)) throw e;
-      return send(res, 400, { ok: false, error: "잘못된 요청 URL" });
-    }
-    if (url.pathname === "/api/plugins" && req.method === "GET") {
-      return send(res, 200, loadMapping());
-    }
-    if (url.pathname === "/api/layout" && req.method === "GET") {
-      return send(res, 200, readLayout());
-    }
-    if (url.pathname === "/api/layout" && req.method === "PUT") {
-      const patch = await readBody(req);
-      const devices = Object.keys(patch ?? {});
-      const [device] = devices;
-      const layout = patch?.[device];
-      if (devices.length !== 1 || !["phone", "tablet"].includes(device) ||
-          !Number.isFinite(layout?.cols) || !Number.isFinite(layout?.rows) ||
-          !Array.isArray(layout?.pages) || !layout.pages.length ||
-          !layout.pages.every((page) => Array.isArray(page?.slots))) {
-        return send(res, 400, { ok: false, error: "기기 한 종류의 올바른 배치를 보내세요" });
-      }
-      // 본문을 받은 후 읽기·병합·교체를 동기 수행해 다른 요청이 중간에 끼어들지 않는다.
-      const saved = JSON.parse(readLayout()) || {};
-      const layouts = saved.pages ? {} : saved; // 이전 단일 배치는 처음 저장한 기기가 승계한다.
-      layouts[device] = layout;
-      fs.mkdirSync(DATA, { recursive: true });
-      const pending = LAYOUT + ".tmp";
-      fs.writeFileSync(pending, JSON.stringify(layouts, null, 1));
-      fs.renameSync(pending, LAYOUT);
-      return send(res, 200, { ok: true });
-    }
-    if (url.pathname === "/api/press" && req.method === "POST") {
-      const { key } = await readBody(req);
-      // mapping.json에 있는 키만 허용
-      const item = loadMapping().find((m) => m.key === key);
-      if (!item) return send(res, 400, { ok: false, error: "매핑에 없는 키" });
-      const t = Date.now();
-      await pressKey(key);
-      console.log(`▶ ${item.name} (${key}) ${Date.now() - t}ms`);
-      return send(res, 200, { ok: true });
-    }
-    // 정적 파일
-    let p = path.normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, "");
-    if (p === "/" || p === "\\") p = "/index.html";
-    const file = path.join(PUBLIC, p);
-    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory())
-      return send(res, 404, "not found", "text/plain");
-    return send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || "application/octet-stream");
-  } catch (e) {
-    console.error(e);
-    return send(res, 500, { ok: false, error: e.message });
-  }
-});
+function createAgent(options = {}) {
+  const root = __dirname;
+  const publicDir = options.publicDir || path.join(root, "public");
+  const dataDir = options.dataDir || path.join(root, "data");
+  const mappingPath = options.mappingPath || process.env.MAPPING || path.join(root, "..", "out", "mapping.json");
+  const dawBundleId = options.dawBundleId || process.env.DAW_BUNDLE_ID || "com.fender.studioapp"; // Studio Pro 8
+  const dryRun = options.dryRun !== undefined ? !!options.dryRun : !!process.env.DRY_RUN;
+  const execFile = options.execFile || nodeExecFile;
+  const now = options.now || Date.now;
+  const networkInterfaces = options.networkInterfaces || os.networkInterfaces;
+  const hostname = options.hostname || os.hostname;
+  const log = options.log || console;
+  const layoutPath = path.join(dataDir, "layout.json");
 
-server.listen(PORT, "0.0.0.0", () => {
-  const ips = Object.values(os.networkInterfaces()).flat()
-    .filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
-  console.log(`DAW Deck 실행 중${DRY_RUN ? " (DRY_RUN: 키 입력 안 함)" : ""}`);
-  console.log(`  플러그인 ${loadMapping().length}개 로드 (${MAPPING})`);
-  console.log(`  폰/아이패드에서 접속:`);
-  console.log(`    http://${os.hostname().replace(/\.local$/, "")}.local:${PORT}`);
-  ips.forEach((ip) => console.log(`    http://${ip}:${PORT}`));
-});
+  function loadMapping() {
+    try {
+      return JSON.parse(fs.readFileSync(mappingPath, "utf8"));
+    } catch (e) {
+      log.error("mapping.json을 읽지 못했습니다:", mappingPath, e.message);
+      return [];
+    }
+  }
+
+  const registry = createRegistry({ loadMapping });
+  const keyQueue = createQueue({ maxWaiting: MAX_WAITING }); // Git 대기열은 C2가 따로 만든다
+  const pairing = createPairing({ dataDir, now, log });
+
+  // 콘솔에 보여 주는 주소와 Host 허용 목록은 같은 함수에서 만든다. 요청마다 다시 읽는다.
+  function hostNames() {
+    const ips = Object.values(networkInterfaces()).flat()
+      .filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
+    const mdns = hostname().replace(/\.local$/i, "") + ".local";
+    return { ips, mdns, names: ["localhost", "[::1]", mdns.toLowerCase(), ...ips] };
+  }
+
+  function readLayout() {
+    try {
+      return fs.readFileSync(layoutPath, "utf8");
+    } catch (e) {
+      if (e.code === "ENOENT") return null;
+      throw e;
+    }
+  }
+
+  function send(res, code, body, type = "application/json; charset=utf-8", extra = {}) {
+    if (res.headersSent) return;
+    res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store", ...extra });
+    res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  }
+
+  // kind: "v1"(새 API, code 포함) · "api"(기존 API) · "static"(text/plain)
+  const kindOf = (target) => (/^\/api\/v1(?:[/?]|$)/.test(target) ? "v1" : /^\/api(?:[/?]|$)/.test(target) ? "api" : "static");
+
+  function sendError(res, kind, err, extra) {
+    if (kind === "static") return send(res, err.status, err.message, "text/plain; charset=utf-8", extra);
+    const body = kind === "v1" ? { ok: false, error: err.message, code: err.code } : { ok: false, error: err.message };
+    return send(res, err.status, body, undefined, extra);
+  }
+
+  function runKey(item, combo, signal) {
+    const lines = keyScript(combo, dawBundleId);
+    if (!lines) return Promise.reject(new Error("지원하지 않는 키: " + combo));
+    const args = lines.flatMap((l) => ["-e", l]);
+    return keyQueue.enqueue(() => {
+      if (dryRun) {
+        log.log("[DRY_RUN]", combo);
+        return undefined;
+      }
+      return new Promise((resolve, reject) =>
+        execFile("osascript", args, { timeout: 5000 }, (err, _o, stderr) =>
+          err ? reject(new Error((stderr && stderr.trim()) || err.message)) : resolve()
+        )
+      );
+    }, { signal });
+  }
+
+  const cookieValue = (token) => `${COOKIE_NAME}=${token}; Max-Age=31536000; ${COOKIE_ATTRS}`;
+  const clearCookie = `${COOKIE_NAME}=; Max-Age=0; ${COOKIE_ATTRS}`;
+
+  async function handle(req, res) {
+    let kind = kindOf(req.url || "");
+    try {
+      if (!guard.checkHost(req, hostNames().names)) {
+        throw new ApiError(403, "ORIGIN_DENIED", "허용되지 않은 접속 주소입니다");
+      }
+      const target = req.url || "";
+      if (!target.startsWith("/") || target.startsWith("//")) throw new ApiError(400, "INVALID_REQUEST", "잘못된 요청 URL");
+      let url;
+      try {
+        url = new URL(target, "http://x");
+      } catch (e) {
+        if (!(e instanceof TypeError)) throw e;
+        throw new ApiError(400, "INVALID_REQUEST", "잘못된 요청 URL");
+      }
+      kind = kindOf(url.pathname);
+
+      if (kind === "static") {
+        if (req.method !== "GET" && req.method !== "HEAD") throw new ApiError(404, "NOT_FOUND", "not found");
+        const file = guard.resolveStatic(publicDir, url.pathname);
+        if (!file) throw new ApiError(404, "NOT_FOUND", "not found");
+        const body = fs.readFileSync(file);
+        return send(res, 200, req.method === "HEAD" ? "" : body, MIME[path.extname(file)] || "application/octet-stream");
+      }
+
+      let segments;
+      try {
+        segments = decodeURIComponent(url.pathname).split("/");
+      } catch {
+        throw new ApiError(400, "INVALID_REQUEST", "잘못된 요청 URL");
+      }
+      const method = req.method;
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && !guard.checkOrigin(req)) {
+        throw new ApiError(403, "ORIGIN_DENIED", "허용되지 않은 요청 출처입니다");
+      }
+
+      const route = `${method} ${url.pathname}`;
+      const isPublic = route === "GET /api/v1/status" || route === "POST /api/v1/pair";
+      const token = guard.readCookie(req, COOKIE_NAME);
+      const device = pairing.authenticate(token);
+      if (!isPublic && !device) throw new ApiError(401, "NOT_PAIRED", "PC에 연결되지 않았습니다");
+
+      const controller = new AbortController();
+      res.on("close", () => {
+        if (!res.writableFinished) controller.abort();
+      });
+
+      // ----- 새 API -----
+      if (route === "GET /api/v1/status") return send(res, 200, { ok: true, paired: !!device, apiVersion: 1 });
+      if (route === "POST /api/v1/pair") {
+        const body = await guard.readJson(req, PAIR_BODY_LIMIT);
+        const result = pairing.pair({ code: body.code, deviceName: body.deviceName, currentToken: token });
+        return send(res, 200, { ok: true, deviceId: result.deviceId }, undefined, { "Set-Cookie": cookieValue(result.token) });
+      }
+      if (route === "POST /api/v1/pairing-codes") {
+        if (!guard.isLoopbackAddress(req.socket.remoteAddress)) {
+          throw new ApiError(403, "LOCAL_ONLY", "연결 코드는 PC에서 localhost 주소로 열어 받으세요");
+        }
+        return send(res, 201, { ok: true, ...pairing.issueCode() });
+      }
+      if (route === "GET /api/v1/devices") return send(res, 200, { ok: true, devices: pairing.list(device.id) });
+      if (method === "DELETE" && segments.length === 5 && segments[1] === "api" && segments[2] === "v1" && segments[3] === "devices") {
+        pairing.remove(segments[4]);
+        return send(res, 200, { ok: true }, undefined, segments[4] === device.id ? { "Set-Cookie": clearCookie } : {});
+      }
+
+      // ----- 기존 API -----
+      if (route === "GET /api/plugins") return send(res, 200, loadMapping());
+      if (route === "GET /api/layout") return send(res, 200, readLayout());
+      if (route === "PUT /api/layout") {
+        const patch = await guard.readJson(req, BODY_LIMIT, { emptyAs: {} });
+        const devices = Object.keys(patch);
+        const [kindOfDevice] = devices;
+        const layout = patch[kindOfDevice];
+        if (devices.length !== 1 || !["phone", "tablet"].includes(kindOfDevice) ||
+            !Number.isFinite(layout?.cols) || !Number.isFinite(layout?.rows) ||
+            !Array.isArray(layout?.pages) || !layout.pages.length ||
+            !layout.pages.every((page) => Array.isArray(page?.slots))) {
+          throw new ApiError(400, "INVALID_REQUEST", "기기 한 종류의 올바른 배치를 보내세요");
+        }
+        // 본문을 받은 후 읽기·병합·교체를 동기 수행해 다른 요청이 중간에 끼어들지 않는다.
+        const saved = JSON.parse(readLayout()) || {};
+        const layouts = saved.pages ? {} : saved; // 이전 단일 배치는 처음 저장한 기기가 승계한다.
+        layouts[kindOfDevice] = layout;
+        fs.mkdirSync(dataDir, { recursive: true });
+        const pending = layoutPath + ".tmp";
+        fs.writeFileSync(pending, JSON.stringify(layouts, null, 1));
+        fs.renameSync(pending, layoutPath);
+        return send(res, 200, { ok: true });
+      }
+      if (route === "POST /api/press") {
+        const { key } = await guard.readJson(req, BODY_LIMIT, { emptyAs: {} });
+        // mapping.json에 있는 키만 허용
+        const item = registry.findByKey(key);
+        if (!item) throw new ApiError(400, "INVALID_REQUEST", "매핑에 없는 키");
+        const t = now();
+        await runKey(item, key, controller.signal);
+        log.log(`▶ ${item.name} (${key}) ${now() - t}ms`);
+        return send(res, 200, { ok: true });
+      }
+      throw new ApiError(404, "NOT_FOUND", "없는 경로입니다");
+    } catch (e) {
+      if (e.name === "AbortError") return; // 연결이 끊긴 요청은 응답하지 않는다
+      if (e instanceof ApiError) {
+        // 본문 상한 초과는 응답 뒤 연결을 닫는다. 남은 본문은 버린다.
+        if (e.status === 413) {
+          sendError(res, kind, e, { Connection: "close" });
+          req.resume();
+          return;
+        }
+        return sendError(res, kind, e);
+      }
+      log.error(e);
+      // 새 API와 연결 전 요청에는 내부 메시지를 보내지 않는다. 기존 API는 기존 메시지를 유지한다.
+      return sendError(res, kind, new ApiError(500, "INTERNAL", kind === "api" ? e.message : "서버 내부 오류"));
+    }
+  }
+
+  const server = http.createServer(handle);
+
+  function issueStartupCode() {
+    return pairing.issueCode();
+  }
+
+  function describe(port) {
+    const { ips, mdns } = hostNames();
+    return { addresses: [`http://${mdns}:${port}/pair.html`, ...ips.map((ip) => `http://${ip}:${port}/pair.html`)] };
+  }
+
+  return { server, issueStartupCode, describe, pairing, mappingPath, loadMapping };
+}
+
+module.exports = { createAgent };
+
+if (require.main === module) {
+  const PORT = Number(process.env.PORT || 8420);
+  const agent = createAgent();
+  agent.server.listen(PORT, "0.0.0.0", () => {
+    console.log(`DAW Deck 실행 중${process.env.DRY_RUN ? " (DRY_RUN: 키 입력 안 함)" : ""}`);
+    console.log(`  플러그인 ${agent.loadMapping().length}개 로드 (${agent.mappingPath})`);
+    if (agent.pairing.corrupt) {
+      console.log("  기기 파일(app/data/devices.json)을 읽을 수 없어 연결할 수 없습니다. 파일을 옮긴 뒤 다시 켜세요.");
+    } else {
+      const { code } = agent.issueStartupCode();
+      console.log(`  연결 코드: ${code} (2분 동안 한 번만 사용)`);
+    }
+    console.log(`  폰/아이패드에서 접속:`);
+    agent.describe(PORT).addresses.forEach((a) => console.log(`    ${a}`));
+  });
+}

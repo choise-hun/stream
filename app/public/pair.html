@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PC에 연결 · DAW Deck</title>
+<style>
+/* V1-D1이 본 화면의 "연결 전" 상태로 합친 뒤 이 파일을 지운다(C1-D1). 토큰은 확정 시안(redo)과 같다. */
+:root {
+  color-scheme: light;
+  --bg:#ECEEF0; --surface:#F1F4F7; --surface2:#DCE0E5; --line:#C7CCD3; --ink:#1D1D1F; --muted:#61656C;
+  --accent:var(--ink); --accent-ink:var(--surface); --bad:#B3261E; --good:#2F6B3A; --radius-block:3px;
+  --font-body:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --font-display:"Archivo",var(--font-body);
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5; }
+h2 { margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 300; line-height: 1.25; }
+p { margin: 0; }
+.pairing { display: grid; gap: 12px; max-width: 420px; margin: 0 auto; padding: 48px 20px; }
+form, label { display: grid; gap: 8px; }
+input, button { font: inherit; color: inherit; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-block); background: var(--surface); padding: 0 10px; max-width: 100%; min-width: 0; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--ink); }
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; min-height: 48px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#pair-message { color: var(--muted); }
+#pair-message.error { color: var(--bad); }
+</style>
+</head>
+<body>
+<main class="pairing">
+  <h2>PC에 연결</h2>
+  <p>PC에서 에이전트를 열어 콘솔에 표시된 6자리 코드를 확인하세요.</p>
+  <form id="pair-form">
+    <label>연결 코드
+      <input id="code" aria-describedby="pair-message" name="code" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" minlength="6" maxlength="6" required>
+    </label>
+    <button class="primary" id="submit">연결</button>
+  </form>
+  <p id="pair-message" role="status"></p>
+</main>
+<script>
+(function () {
+  var form = document.getElementById("pair-form");
+  var input = document.getElementById("code");
+  var button = document.getElementById("submit");
+  var message = document.getElementById("pair-message");
+  function deviceName() {
+    var ua = navigator.userAgent || "";
+    if (/iPhone/.test(ua)) return "iPhone";
+    if (/iPad/.test(ua)) return "iPad";
+    if (/Macintosh|Mac OS X/.test(ua)) return "Mac"; // iPad가 Mac으로 보일 수 있다
+    if (/Windows/.test(ua)) return "Windows";
+    return "기기";
+  }
+  function show(text, isError) {
+    message.textContent = text;
+    message.className = isError ? "error" : "";
+  }
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    button.disabled = true;
+    show("연결하는 중…", false);
+    fetch("/api/v1/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: input.value, deviceName: deviceName() })
+    }).then(function (response) {
+      return response.json().then(function (body) { return { ok: response.ok, body: body }; });
+    }).then(function (result) {
+      if (result.ok) return location.replace("/");
+      show(result.body.error || "연결하지 못했어요.", true);
+      button.disabled = false;
+      input.focus();
+    }).catch(function () {
+      show("PC에 연결하지 못했어요. 에이전트가 켜져 있는지 확인하세요.", true);
+      button.disabled = false;
+      input.focus();
+    });
+  });
+})();
+</script>
+</body>
+</html>

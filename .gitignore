@@ -14,3 +14,6 @@ DESIGN.md
 /CLAUDE.md
 /GEMINI.md
 /.team_docs/
+
+# 기기 토큰 해시·배치 등 실행 중 생성되는 사용자 데이터 (V1-C1a)
+/app/data/
