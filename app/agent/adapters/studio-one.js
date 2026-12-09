@@ -42,22 +42,21 @@ function createStudioOneAdapter(deps) {
     }
   };
 
-  // cid -> { item, combo, reason }. combo가 있으면 실행할 수 있다. 매번 파일을 다시 읽는다.
+  // combo가 있으면 실행할 수 있다. 매번 파일을 다시 읽는다.
   function resolve() {
     const target = OS_TABLES[platform];
     const bindings = loadBindings();
     const byCid = new Map();
-    for (const item of registry.list()) {
-      if (typeof item.cid !== "string" || !item.cid) continue;
-      if (byCid.has(item.cid)) byCid.get(item.cid).dup = true;
-      else byCid.set(item.cid, { item, dup: false, combo: null, reason: "" });
-    }
     const signatureOwners = new Map();
-    for (const [cid, e] of byCid) {
-      if (e.dup) {
-        e.reason = "같은 cid가 mapping.json에 두 번 이상 있어요";
-        warn(`cid 중복: ${cid}`);
-        continue;
+    for (const item of registry.list()) {
+      const { cid } = item;
+      if (typeof cid !== "string" || !cid) continue;
+      let e = byCid.get(cid);
+      if (e) {
+        e.dup = true;
+      } else {
+        e = { item, dup: false, combo: null, reason: "" };
+        byCid.set(cid, e);
       }
       if (!target) {
         e.reason = "이 운영체제는 키 입력을 지원하지 않아요";
@@ -65,7 +64,7 @@ function createStudioOneAdapter(deps) {
       }
       const entry = bindings && own(bindings, cid) && bindings[cid] && typeof bindings[cid] === "object" ? bindings[cid] : null;
       let combo;
-      if (target.os === "mac") combo = entry && entry.mac !== undefined ? entry.mac : e.item.key;
+      if (target.os === "mac") combo = entry && entry.mac !== undefined ? entry.mac : item.key;
       else combo = entry ? entry.win : undefined; // Windows 키는 자동 변환하지 않는다
       if (combo === undefined) {
         e.reason = `이 PC(${target.os})에 설정된 키가 없어요`;
@@ -79,16 +78,23 @@ function createStudioOneAdapter(deps) {
       }
       e.combo = combo;
       const sig = `${parsed.mods.slice().sort().join(",")}|${parsed.key}`;
-      if (!signatureOwners.has(sig)) signatureOwners.set(sig, []);
-      signatureOwners.get(sig).push(e);
+      if (!signatureOwners.has(sig)) signatureOwners.set(sig, new Set());
+      signatureOwners.get(sig).add(e);
     }
     for (const group of signatureOwners.values()) {
-      if (group.length < 2) continue; // 같은 조합이 다른 cid 둘 이상: 어느 명령인지 알 수 없어 모두 막는다(C2-D5)
-      warn(`같은 키 조합이 여러 cid에 있습니다: ${group.map((e) => e.item.cid).join(", ")}`);
+      if (group.size < 2) continue; // 같은 조합이 다른 cid 둘 이상: 어느 명령인지 알 수 없어 모두 막는다(C2-D5)
+      warn(`같은 키 조합이 여러 cid에 있습니다: ${[...group].map((e) => e.item.cid).join(", ")}`);
       for (const e of group) {
         e.combo = null;
         e.reason = "같은 키가 다른 명령에도 설정돼 있어요";
       }
+    }
+    // 중복 CID의 모든 적용 키를 충돌 검사에 포함한 뒤 그 CID의 실행을 막는다.
+    for (const [cid, e] of byCid) {
+      if (!e.dup) continue;
+      e.combo = null;
+      e.reason = "같은 cid가 mapping.json에 두 번 이상 있어요";
+      warn(`cid 중복: ${cid}`);
     }
     return byCid;
   }

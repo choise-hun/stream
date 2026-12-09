@@ -255,7 +255,8 @@ function createAgent(options = {}) {
       }
       throw new ApiError(404, "NOT_FOUND", "없는 경로입니다");
     } catch (e) {
-      if (e.name === "AbortError") return; // 연결이 끊긴 요청은 응답하지 않는다
+      // 중복 누르기가 공유한 실행의 취소는 연결이 살아 있으면 일반 오류 응답으로 처리한다.
+      if (e.name === "AbortError" && res.destroyed) return;
       if (e instanceof ApiError) {
         // 본문 상한 초과는 응답 뒤 연결을 닫는다. 남은 본문은 버린다.
         if (e.status === 413) {
