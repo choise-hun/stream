@@ -246,11 +246,12 @@ test('K8 에이전트 대기열 통합: 도우미에는 한 번에 하나만 가
 
 test('K9 Mac 스크립트: 앞 창 확인이 key code보다 앞이고 osascript 오류가 분류된다', async () => {
   const lines = keyScript('Command+Control+F19', 'com.fender.studioapp');
-  assert.equal(lines.length, 10);
+  assert.equal(lines.length, 8);
   const idx = (s) => lines.findIndex((l) => l.includes(s));
-  assert.ok(idx('is running') === 0 && idx('to activate') < idx('whose frontmost') && idx('whose frontmost') < idx('key code'));
-  assert.equal(lines.at(-1), 'tell application "System Events" to key code 80 using {command down, control down}');
+  assert.ok(idx('bundleIdentifier: id') < idx('.activate()') && idx('.activate()') < idx('frontmost: true') && idx('frontmost: true') < idx('keyCode'));
+  assert.equal(lines.at(-1), 'se.keyCode(80, { using: ["command down","control down"] });');
   assert.ok(lines.filter((l) => l.includes('TARGET_NOT_FOREGROUND')).length === 2);
+  assert.equal(keyScript('F19', 'com.fender.studioapp').at(-1), 'se.keyCode(80);');
 
   const mac = (err, stderr) => {
     const calls = [];
@@ -264,6 +265,7 @@ test('K9 Mac 스크립트: 앞 창 확인이 key code보다 앞이고 osascript 
     [null, '', null],
     [Object.assign(new Error('x'), { code: 1 }), 'execution error: TARGET_NOT_FOREGROUND (1001)', [502, 'TARGET_NOT_FOREGROUND']],
     [Object.assign(new Error('x'), { code: 1 }), 'osascript is not allowed to send keystrokes. (1002)', [502, 'INPUT_FAILED']],
+    [Object.assign(new Error('x'), { code: 1 }), 'osascript: can\'t open default scripting component.', [502, 'INPUT_FAILED']],
     [Object.assign(new Error('x'), { killed: true, signal: 'SIGTERM' }), '', [504, 'EXECUTION_TIMEOUT']],
     [Object.assign(new Error('x'), { code: 1 }), 'something else', [502, 'INPUT_FAILED']],
   ];
@@ -271,6 +273,7 @@ test('K9 Mac 스크립트: 앞 창 확인이 key code보다 앞이고 osascript 
     const { inj, calls } = mac(err, stderr);
     assert.deepEqual(await code(inj.press('F19')), expected, stderr);
     assert.equal(calls[0].c, 'osascript');
+    assert.deepEqual(calls[0].a.slice(0, 2), ['-l', 'JavaScript']);
     assert.deepEqual(calls[0].o, { timeout: 5000 });
   }
   const { inj } = mac(null, '');

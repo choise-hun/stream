@@ -38,6 +38,8 @@ async function boot(t, opts = {}) {
   }
   const logger = makeLog();
   const calls = [];
+  const opened = []; // 웹사이트 열기·Git 실행은 기본적으로 가짜다(시험이 브라우저나 실제 저장소를 건드리지 않게 한다)
+  const gitCalls = [];
   const clock = opts.clock || { now: T0 };
   const agent = createAgent({
     publicDir,
@@ -49,6 +51,10 @@ async function boot(t, opts = {}) {
     dryRun: !!opts.dryRun,
     execFile: opts.execFile || ((command, args, options, cb) => { calls.push({ command, args, options }); cb(null, '', ''); }),
     spawn: opts.spawn,
+    openUrl: opts.openUrl || (async (url) => { opened.push(url); }),
+    gitExecFile: opts.gitExecFile || ((command, args, options, cb) => { gitCalls.push({ command, args, options }); cb(new Error('시험에서는 Git을 실행하지 않는다')); }),
+    configDir: opts.configDir || path.join(root, 'no-config'), // 이 PC의 실제 ~/config를 건드리지 않는다
+    bashPath: opts.bashPath || path.join(root, 'no-bash'),
     now: () => clock.now,
     networkInterfaces: () => ({
       eth0: [{ family: 'IPv4', address: LAN_IP, internal: false }, { family: 'IPv6', address: 'fe80::1', internal: false }],
@@ -59,7 +65,7 @@ async function boot(t, opts = {}) {
   });
   await new Promise((resolve) => agent.server.listen(0, '127.0.0.1', resolve));
   t.after(() => { agent.server.close(); agent.server.closeAllConnections(); });
-  return { agent, port: agent.server.address().port, root, dataDir: path.join(root, 'data'), publicDir, logger, calls, clock };
+  return { agent, port: agent.server.address().port, root, dataDir: path.join(root, 'data'), publicDir, logger, calls, clock, opened, gitCalls };
 }
 
 function call(port, { method = 'GET', path: target = '/', headers = {}, json, body, host, origin, cookie, signal } = {}) {
@@ -434,9 +440,10 @@ test('T18 등록된 키는 셸 없이 osascript 인자 배열로 한 번 실행�
   const [{ command, args, options }] = ctx.calls;
   assert.equal(command, 'osascript');
   assert.ok(Array.isArray(args) && args.every((a) => typeof a === 'string'));
-  assert.ok(args.filter((_, i) => i % 2 === 0).every((a) => a === '-e'));
-  const lines = args.filter((_, i) => i % 2 === 1);
-  assert.equal(lines.at(-1), 'tell application "System Events" to key code 80 using {command down, shift down}');
+  assert.deepEqual(args.slice(0, 2), ['-l', 'JavaScript']);
+  assert.ok(args.slice(2).filter((_, i) => i % 2 === 0).every((a) => a === '-e'));
+  const lines = args.slice(2).filter((_, i) => i % 2 === 1);
+  assert.equal(lines.at(-1), 'se.keyCode(80, { using: ["command down","shift down"] });');
   assert.ok(lines.some((l) => l.includes('TARGET_NOT_FOREGROUND')), '앞 창 확인 줄이 있다');
   assert.deepEqual(options, { timeout: 5000 });
 });
@@ -465,7 +472,7 @@ function heldExec() {
   state.execFile = (_command, args, _options, cb) => {
     state.active += 1;
     state.maxActive = Math.max(state.maxActive, state.active);
-    state.order.push(args.find((a) => a.includes('key code')));
+    state.order.push(args.find((a) => a.includes('keyCode')));
     state.callbacks.push((err, stderr) => { state.active -= 1; cb(err || null, '', stderr || ''); });
   };
   return state;
@@ -544,7 +551,7 @@ test('T21 대기 중 연결이 끊긴 요청은 실행하지 않고 다음 요�
   await until(() => held.callbacks.length === 2);
   held.callbacks[1]();
   assert.deepEqual([(await first).status, (await third).status], [200, 200]);
-  assert.deepEqual(held.order.map((l) => l.match(/key code (\d+)/)[1]), ['80', '64'], 'F18(79)은 실행되지 않았다');
+  assert.deepEqual(held.order.map((l) => l.match(/keyCode\((\d+)/)[1]), ['80', '64'], 'F18(79)은 실행되지 않았다');
 });
 
 test('대기열 단위: 들어온 순서대로 실행하고 취소된 대기 항목은 건너뛴다', async () => {
@@ -583,7 +590,7 @@ test('T22 findByCid는 정확히 하나일 때만 항목을 돌려준다', () =>
   assert.equal(registry.findByKey(undefined), null);
   assert.equal(keyScript('constructor', 'com.x.y'), null);
   assert.equal(keyScript('F19', 'x"y'), null);
-  assert.equal(keyScript('F19', 'com.x.y').length, 10);
+  assert.equal(keyScript('F19', 'com.x.y').length, 8);
 });
 
 // ---------- 정적 파일: T23·T24 ----------
@@ -731,13 +738,16 @@ test('C2a 프로파일 경로는 연결 전에 401이고 연결 뒤에 목록·�
   const profiles = await api('GET', '/profiles');
   assert.equal(profiles.status, 200);
   assert.deepEqual(profiles.json.profiles.map((p) => [p.name, p.adapter]), [['Studio One', 'studio-one']]);
-  assert.deepEqual((await api('GET', '/presets')).json.presets, [{ id: 'studio-one-default', name: 'Studio One', adapter: 'studio-one' }]);
+  assert.deepEqual((await api('GET', '/presets')).json.presets, [
+    { id: 'studio-one-default', name: 'Studio One', adapter: 'studio-one' }, { id: 'vscode-dev', name: 'VS Code', adapter: 'vscode' },
+  ]);
   const cmds = await api('GET', '/commands?adapter=studio-one');
   assert.deepEqual(cmds.json.commands, [{ cid: 'test', adapter: 'studio-one', name: 'Test', vendor: '', format: '', available: true, needsConfirm: false }]);
   assert.equal(cmds.headers['cache-control'], 'no-store');
   assert.ok(!cmds.text.includes('F19'), '키는 API로 나가지 않는다');
   for (const q of ['', '?adapter=', '?adapter=nope']) assert.equal((await api('GET', `/commands${q}`)).json.code, 'INVALID_REQUEST', q);
-  assert.deepEqual((await api('GET', '/commands?adapter=vscode')).json.commands, []);
+  assert.deepEqual((await api('GET', '/commands?adapter=vscode')).json.commands.map((c) => [c.cid, c.available, c.needsConfirm]),
+    [['vscode.sync-remote', false, false], ['vscode.save-config', false, true]]);
 });
 
 test('C2a 프로파일을 만들고 배치를 저장해 누르면 키가 한 번 나가고 배치 파일에는 키가 없다', async (t) => {
@@ -750,7 +760,7 @@ test('C2a 프로파일을 만들고 배치를 저장해 누르면 키가 한 번
   assert.deepEqual(r.json, { ok: true, state: null });
   assert.equal(ctx.calls.length, 1);
   assert.equal(ctx.calls[0].command, 'osascript');
-  assert.ok(ctx.calls[0].args.some((a) => a.includes('key code 80')), 'F19');
+  assert.ok(ctx.calls[0].args.some((a) => a.includes('keyCode(80')), 'F19');
   assert.ok(!fs.readFileSync(path.join(ctx.dataDir, 'profiles', `${profileId}.json`), 'utf8').includes('F19'));
   // 낡은 revision·없는 버튼·잘못된 필드
   const stale = await api('POST', '/press', { ...body, requestId: reqUuid(2), revision: 1 });
@@ -768,11 +778,11 @@ test('C2a 키 파일(app/data/bindings)을 바꾸면 다시 켜지 않아도 새
   fs.mkdirSync(path.join(ctx.dataDir, 'bindings'), { recursive: true });
   fs.writeFileSync(path.join(ctx.dataDir, 'bindings', 'studio-one.json'), JSON.stringify({ version: 1, bindings: { test: { mac: 'Command+F18' } } }));
   await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(1) });
-  assert.ok(ctx.calls[0].args.some((a) => a.includes('key code 79 using {command down}')), 'F18 + Command');
+  assert.ok(ctx.calls[0].args.some((a) => a.includes('keyCode(79, { using: ["command down"] })')), 'F18 + Command');
   fs.writeFileSync(path.join(ctx.dataDir, 'bindings', 'studio-one.json'), '{ 깨짐');
   const r = await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(2) });
   assert.equal(r.status, 200, '읽을 수 없는 키 파일이면 mapping.json의 mac 키로 돌아간다');
-  assert.ok(ctx.calls[1].args.some((a) => a.includes('key code 80')));
+  assert.ok(ctx.calls[1].args.some((a) => a.includes('keyCode(80')));
 });
 
 test('A11 경로의 프로파일 ID가 UUID가 아니면 404이고 저장 폴더를 만들지 않는다', async (t) => {
@@ -854,18 +864,17 @@ test('A13 원 요청이 대기 중 끊겨도 재전송 연결에는 오류를 �
   assert.equal(held.callbacks.length, 2, '취소된 요청은 실행하지 않고 재시도만 한 번 실행한다');
 });
 
-test('A14 기기에서 처리하는 동작은 INVALID_ACTION, 아직 지원하지 않는 PC 동작은 COMMAND_UNAVAILABLE이고 실행은 0회다', async (t) => {
+test('A14 기기에서 처리하는 동작은 INVALID_ACTION이고 실행은 0회다(PC 쪽 동작은 C2b 시험)', async (t) => {
   const { ctx, api, profileId } = await bootPaired(t);
   const slots = [
     ['p', { type: 'page', pageId: 'p1' }], ['i', { type: 'pageIndicator' }], ['t', { type: 'timer', seconds: 5 }], ['s', { type: 'sleep' }],
-    ['w', { type: 'website', url: 'https://example.com' }], ['m', { type: 'multi', steps: [{ type: 'delay', ms: 10 }] }],
   ].map(([id, action]) => ({ id, label: '', action }));
   assert.equal((await api('PUT', `/profiles/${profileId}/layouts/phone`, { baseRevision: 1, layout: phoneLayout(slots) })).status, 200);
   let n = 0;
   const press = async (buttonId) => (await api('POST', '/press', { profileId, device: 'phone', buttonId, revision: 2, requestId: reqUuid(++n) })).json;
   for (const id of ['p', 'i', 't', 's']) assert.equal((await press(id)).code, 'INVALID_ACTION', id);
-  for (const id of ['w', 'm']) assert.equal((await press(id)).code, 'COMMAND_UNAVAILABLE', id);
   assert.equal(ctx.calls.length, 0);
+  assert.equal(ctx.opened.length, 0);
 });
 
 test('A15 프로파일 목록·만들기·이름 변경·삭제·내보내기·가져오기와 마지막 프로파일 삭제 거절', async (t) => {
@@ -939,4 +948,107 @@ test('C2a 기존 DRY_RUN·/api/press 응답 모양은 그대로이고 프로파�
   assert.equal((await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(1) })).status, 200);
   assert.equal(ctx.calls.length, 0);
   assert.ok(ctx.logger.lines.some((l) => l.includes('[DRY_RUN]')));
+});
+
+// ---------- V1-C2b: 저장소 목록·실행 조회·PC 쪽 동작·Git 명령 (HTTP) ----------
+
+const waitRun = async (api, runId) => {
+  for (let i = 0; i < 200; i++) {
+    const r = (await api('GET', `/runs/${runId}`)).json.run;
+    if (r.status !== 'running') return r;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error('실행이 끝나지 않았다');
+};
+
+test('C2b 저장소 목록은 repoId와 이름만 주고 경로는 주지 않으며 파일 없음·손상·중복을 처리한다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
+  const api = V1(ctx, cookie);
+  assert.equal((await call(ctx.port, { path: '/api/v1/repos' })).status, 401);
+  assert.deepEqual((await api('GET', '/repos')).json, { ok: true, repos: [] }, '파일이 없으면 빈 목록');
+
+  const file = path.join(ctx.dataDir, 'repos.json');
+  const abs = path.resolve('/work/a');
+  fs.writeFileSync(file, JSON.stringify({ version: 1, repos: [
+    { repoId: 'a', name: '첫째', path: abs }, { repoId: 'dup', name: 'x', path: abs }, { repoId: 'dup', name: 'y', path: abs },
+    { repoId: 'rel', name: 'z', path: 'relative/path' }, { repoId: 'Bad Id', name: 'q', path: abs },
+  ] }));
+  const listed = await api('GET', '/repos');
+  assert.deepEqual(listed.json.repos, [{ repoId: 'a', name: '첫째' }]);
+  assert.ok(!listed.text.includes('work'), '경로는 나가지 않는다');
+
+  fs.writeFileSync(file, '{broken');
+  const bad = await api('GET', '/repos');
+  assert.deepEqual([bad.status, bad.json.code], [500, 'STORAGE_CORRUPT']);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{broken', '파일을 고치지 않는다');
+});
+
+test('C2b 실행 조회는 UUID가 아니거나 없는 runId를 404로 돌려준다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
+  const api = V1(ctx, cookie);
+  assert.equal((await call(ctx.port, { path: `/api/v1/runs/${reqUuid(1)}` })).status, 401);
+  for (const id of ['../x', 'abc', reqUuid(1)]) assert.deepEqual([(await api('GET', `/runs/${encodeURIComponent(id)}`)).status, (await api('GET', `/runs/${encodeURIComponent(id)}`)).json.code], [404, 'NOT_FOUND'], id);
+});
+
+test('C2b 웹사이트·묶음 버튼은 HTTP로 눌리고 열기와 키가 순서대로 나간다', async (t) => {
+  const { ctx, api, profileId } = await bootPaired(t);
+  const layout = phoneLayout([
+    { id: 'w', label: '', action: { type: 'website', url: 'https://example.com' } },
+    { id: 'm', label: '', action: { type: 'multi', steps: [{ type: 'website', url: 'https://example.com/x' }, { type: 'command', cid: 'test', repoId: null }] } },
+  ]);
+  assert.equal((await api('PUT', `/profiles/${profileId}/layouts/phone`, { baseRevision: 1, layout })).status, 200);
+  const press = (buttonId, n) => api('POST', '/press', { profileId, device: 'phone', buttonId, revision: 2, requestId: reqUuid(n) });
+  assert.deepEqual((await press('w', 1)).json, { ok: true, state: null });
+  assert.deepEqual((await press('m', 2)).json, { ok: true, state: null });
+  assert.deepEqual(ctx.opened, ['https://example.com/', 'https://example.com/x']);
+  assert.equal(ctx.calls.length, 1, '키는 한 번');
+});
+
+test('C2b VS Code 프로파일 만들기와 최신화 누르기: 202 runId → 실행 조회, 저장소 미선택은 409', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sds-c2b-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+  const configDir = path.join(root, 'config');
+  const repoDir = path.join(root, 'repo');
+  fs.mkdirSync(configDir);
+  fs.mkdirSync(repoDir);
+  const bashPath = path.join(root, 'bash');
+  fs.writeFileSync(bashPath, '');
+  const gitCalls = [];
+  const gitExecFile = (file, args, options, cb) => { gitCalls.push({ file, args, cwd: options.cwd }); cb(null, '', ''); };
+  const ctx = await boot(t, { gitExecFile, configDir, bashPath });
+  fs.mkdirSync(ctx.dataDir, { recursive: true });
+  fs.writeFileSync(path.join(ctx.dataDir, 'repos.json'), JSON.stringify({ version: 1, repos: [{ repoId: 'main', name: '메인', path: repoDir }] }));
+  const { cookie } = await pairDevice(ctx);
+  const api = V1(ctx, cookie);
+
+  const made = await api('POST', '/profiles', { presetId: 'vscode-dev', name: 'Git' });
+  assert.equal(made.status, 201);
+  const p = made.json.profile;
+  assert.equal(p.adapter, 'vscode');
+  assert.deepEqual(p.layouts.phone.pages[0].slots.map((b) => b.action.cid), ['vscode.sync-remote', 'vscode.save-config']);
+  const press = (buttonId, revision, n) => api('POST', '/press', { profileId: p.id, device: 'phone', buttonId, revision, requestId: reqUuid(n) });
+
+  // 저장소를 고르지 않은 최신화 버튼
+  const unpicked = await press('b1', 1, 1);
+  assert.deepEqual([unpicked.status, unpicked.json.code], [409, 'COMMAND_UNAVAILABLE']);
+  assert.equal(gitCalls.length, 0);
+
+  const slots = p.layouts.phone.pages[0].slots.map((b) => (b.id === 'b1' ? { ...b, action: { ...b.action, repoId: 'main' } } : b));
+  const saved = await api('PUT', `/profiles/${p.id}/layouts/phone`, { baseRevision: 1, layout: { ...p.layouts.phone, pages: [{ ...p.layouts.phone.pages[0], slots }] } });
+  assert.equal(saved.status, 200);
+  const started = await press('b1', saved.json.revision, 2);
+  assert.equal(started.status, 202);
+  const run = await waitRun(api, started.json.runId);
+  assert.deepEqual([run.status, run.step], ['succeeded', 4], run.message);
+  assert.deepEqual(gitCalls.map((c) => c.args[0]).slice(0, 4), ['symbolic-ref', 'rev-parse', 'fetch', 'merge']);
+  assert.equal(gitCalls[0].cwd, repoDir);
+
+  // config 저장: 가짜 git은 변경도 push할 커밋도 없다고 답하므로 "저장할 변경 없음" 실행 기록이 202로 온다
+  gitCalls.length = 0;
+  const noChange = await press('b2', saved.json.revision, 3);
+  assert.equal(noChange.status, 202);
+  assert.deepEqual((await waitRun(api, noChange.json.runId)).message, '저장할 변경 없음');
+  assert.deepEqual(gitCalls.map((c) => c.args[0]), ['status', 'rev-list'], '커밋·push는 하지 않는다');
 });

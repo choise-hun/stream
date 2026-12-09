@@ -12,9 +12,10 @@ const { createPairing } = require("./agent/pairing");
 const { createRegistry, createQueue } = require("./agent/execution");
 const { createInjector } = require("./agent/key-injector");
 const { createKeyRunner } = require("./agent/adapters/studio-one");
+const { createGitRunner } = require("./agent/git-runner");
 const { createAdapters } = require("./agent/adapters");
-const { createProfileStore } = require("./agent/profiles");
-const { createPress } = require("./agent/press");
+const { createProfileStore, UUID_RE } = require("./agent/profiles");
+const { createPress, createUrlOpener } = require("./agent/press");
 
 const { ApiError } = guard;
 const COOKIE_NAME = "sds_device";
@@ -44,6 +45,12 @@ function createAgent(options = {}) {
   const presetsDir = options.presetsDir || path.join(root, "presets");
   const layoutPath = path.join(dataDir, "layout.json");
   const bindingsPath = path.join(dataDir, "bindings", "studio-one.json");
+  const reposPath = path.join(dataDir, "repos.json");
+  const platform = options.platform || process.platform;
+  const gitExecFile = options.gitExecFile || nodeExecFile;
+  // config 폴더와 bash는 PC 설정(환경 변수)이다. API로 받지 않는다(C2-D10).
+  const configDir = options.configDir || process.env.SDS_CONFIG_DIR || path.join(os.homedir(), "config");
+  const bashPath = options.bashPath || process.env.SDS_BASH || (platform === "win32" ? "C:\Program Files\Git\bin\bash.exe" : "bash");
 
   function loadMapping() {
     try {
@@ -57,7 +64,9 @@ function createAgent(options = {}) {
   const registry = createRegistry({ loadMapping });
   // 잘못된 DAW_BUNDLE_ID·DAW_PROCESS는 여기서 예외로 시작을 막는다.
   const injector = createInjector({ platform: options.platform, execFile, spawn: options.spawn, dawBundleId, dawProcess, log });
-  const keyQueue = createQueue({ maxWaiting: MAX_WAITING }); // Git 대기열은 C2b가 따로 만든다
+  const keyQueue = createQueue({ maxWaiting: MAX_WAITING });
+  const git = createGitRunner({ execFile: gitExecFile, queue: createQueue({ maxWaiting: MAX_WAITING }), now, uuid: options.uuid, log });
+  const openUrl = options.openUrl || createUrlOpener({ execFile: options.openExecFile || nodeExecFile, platform });
   const pairing = createPairing({ dataDir, now, log });
   const runKey = createKeyRunner({ injector, keyQueue, dryRun, log });
 
@@ -75,11 +84,23 @@ function createAgent(options = {}) {
     return null;
   }
 
+  // 저장소 목록(repos.json)은 사용자가 직접 고친다. 없으면 빈 목록, JSON이 아니면 STORAGE_CORRUPT.
+  function loadRepos() {
+    try {
+      return JSON.parse(fs.readFileSync(reposPath, "utf8"));
+    } catch (e) {
+      if (e.code === "ENOENT") return { repos: [] };
+      if (e instanceof SyntaxError) throw new ApiError(500, "STORAGE_CORRUPT", "저장소 목록 파일을 읽을 수 없어요. 파일을 옮기거나 고친 뒤 다시 시도하세요.");
+      throw e;
+    }
+  }
+
   const adapters = createAdapters({
-    studioOne: { registry, loadBindings, injector, keyQueue, platform: options.platform || process.platform, dryRun, log, runKey },
+    studioOne: { registry, loadBindings, injector, keyQueue, platform, dryRun, log, runKey },
+    vscode: { git, loadRepos, configDir, bashPath, exists: fs.existsSync, platform, now, log },
   });
   const store = createProfileStore({ dataDir, presetsDir, adapters, uuid: options.uuid, log });
-  const press = createPress({ store, adapters, now });
+  const press = createPress({ store, adapters, keyQueue, openUrl, random: options.random, now });
 
   // 콘솔에 보여 주는 주소와 Host 허용 목록은 같은 함수에서 만든다. 요청마다 다시 읽는다.
   function hostNames() {
@@ -189,6 +210,14 @@ function createAgent(options = {}) {
         const adapterId = url.searchParams.get("adapter");
         if (!adapters.ids.includes(adapterId)) throw new ApiError(400, "INVALID_REQUEST", "adapter가 올바르지 않습니다");
         return send(res, 200, { ok: true, commands: adapters.get(adapterId).commands() });
+      }
+      if (route === "GET /api/v1/repos") {
+        return send(res, 200, { ok: true, repos: adapters.get("vscode").repos().map(({ repoId, name }) => ({ repoId, name })) });
+      }
+      if (seg[0] === "runs" && seg.length === 2 && method === "GET") {
+        const run = UUID_RE.test(seg[1]) ? git.get(seg[1]) : null;
+        if (!run) throw new ApiError(404, "NOT_FOUND", "없는 실행입니다");
+        return send(res, 200, { ok: true, run });
       }
       if (route === "GET /api/v1/presets") return send(res, 200, { ok: true, presets: store.presets() });
       if (route === "GET /api/v1/profiles") return send(res, 200, { ok: true, profiles: store.list() });

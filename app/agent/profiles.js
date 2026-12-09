@@ -370,4 +370,4 @@ function createProfileStore({ dataDir, presetsDir, adapters, uuid = crypto.rando
   };
 }
 
-module.exports = { validateLayout, createProfileStore, DEVICES, UUID_RE, ID_RE };
+module.exports = { validateLayout, createProfileStore, cleanUrl, DEVICES, UUID_RE, ID_RE };

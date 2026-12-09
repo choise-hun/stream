@@ -1,0 +1,97 @@
+"use strict";
+// Git 실행기: execFile을 인자 배열로 부르고(셸 없음), 전용 대기열에서 한 번에 하나씩 실행하며,
+// 실행 기록(run)을 메모리에 둔다(명세 §8.2). VS Code 어댑터에 주입되고 다른 어댑터는 쓰지 않는다.
+const crypto = require("crypto");
+const { ApiError } = require("./http-guard");
+
+const STEP_TIMEOUT_MS = 60000;
+const RUN_KEEP_MS = 10 * 60 * 1000;
+const MAX_WAITING = 20;
+
+// 실행 중 한 단계의 실패. 안내 문장(message)은 고정 문구만 쓰고 git의 출력은 로그에만 남긴다.
+class StepError extends Error {
+  constructor(message, code = "STEP_FAILED") {
+    super(message);
+    this.code = code;
+  }
+}
+
+function createGitRunner({ execFile, queue, now = Date.now, uuid = crypto.randomUUID, log = console, env = process.env }) {
+  const runs = new Map(); // id -> run
+  const finishedAt = new Map(); // id -> 끝난 시각
+  const active = new Map(); // key -> runId (대기 중이거나 실행 중)
+
+  // 파일·인자는 배열로만 넘긴다. 결과는 { stdout }, 실패하면 StepError(시간 초과면 EXECUTION_TIMEOUT).
+  function exec(file, args, { cwd, label }) {
+    return new Promise((resolve, reject) => {
+      execFile(file, args, {
+        cwd,
+        env: { ...env, GIT_TERMINAL_PROMPT: "0" },
+        timeout: STEP_TIMEOUT_MS,
+        windowsHide: true,
+        encoding: "utf8",
+      }, (err, stdout, stderr) => {
+        if (!err) return resolve({ stdout: String(stdout || "") });
+        log.error(`[git] ${label || args.join(" ")} 실패:`, String(stderr || err.message).trim().split("\n")[0]);
+        if (err.killed || err.signal) return reject(new StepError("60초 안에 끝나지 않아 멈췄어요", "EXECUTION_TIMEOUT"));
+        reject(new StepError("명령이 실패했어요", "GIT_FAILED"));
+      });
+    });
+  }
+
+  function purge() {
+    const t = now();
+    for (const [id, at] of finishedAt) {
+      if (t - at >= RUN_KEEP_MS) {
+        finishedAt.delete(id);
+        runs.delete(id);
+      }
+    }
+  }
+
+  const isActive = (key) => active.has(key);
+
+  // 이미 끝난 결과 하나를 기록으로 남긴다("저장할 변경 없음" 같은 경우).
+  function finished(status, message, step = 1, code = null) {
+    purge();
+    const run = { id: uuid(), status, step, message, code };
+    runs.set(run.id, run);
+    finishedAt.set(run.id, now());
+    return run.id;
+  }
+
+  // work(setStep)를 대기열에서 실행한다. setStep(번호, 안내)으로 진행 상황을 갱신한다. runId를 바로 돌려준다.
+  function start(key, work) {
+    purge();
+    if (active.has(key)) throw new ApiError(409, "ALREADY_RUNNING", "같은 작업이 이미 실행 중이에요");
+    if (active.size > MAX_WAITING) throw new ApiError(429, "QUEUE_FULL", "대기 중인 입력이 너무 많아요. 잠시 뒤 다시 누르세요.");
+    const run = { id: uuid(), status: "running", step: 0, message: "대기 중", code: null };
+    runs.set(run.id, run);
+    active.set(key, run.id);
+    const setStep = (step, message) => {
+      run.step = step;
+      run.message = message;
+    };
+    queue.enqueue(async () => {
+      await work(setStep);
+    }).then(() => {
+      run.status = "succeeded";
+    }, (e) => {
+      run.status = "failed";
+      run.code = e instanceof StepError ? e.code : "INTERNAL";
+      run.message = e instanceof StepError ? `${run.step}단계 실패: ${e.message}` : `${run.step}단계에서 알 수 없는 오류가 났어요`;
+      if (!(e instanceof StepError)) log.error(e);
+    }).finally(() => {
+      active.delete(key);
+      finishedAt.set(run.id, now());
+    });
+    return run.id;
+  }
+
+  // 대기열에서 짧은 작업 하나를 실행하고 결과를 기다린다(확인 전 상태 조회용).
+  const inQueue = (task) => queue.enqueue(task);
+
+  return { exec, start, finished, inQueue, isActive, get: (id) => { purge(); return runs.get(id) || null; } };
+}
+
+module.exports = { createGitRunner, StepError, STEP_TIMEOUT_MS, MAX_WAITING };
