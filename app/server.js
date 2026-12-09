@@ -9,7 +9,7 @@ const os = require("os");
 const { execFile: nodeExecFile } = require("child_process");
 const guard = require("./agent/http-guard");
 const { createPairing } = require("./agent/pairing");
-const { createRegistry, createQueue } = require("./agent/execution");
+const { KEY_CODES, MODIFIERS, WIN_VK, WIN_MODIFIERS, parseCombo, createRegistry, createQueue } = require("./agent/execution");
 const { createInjector } = require("./agent/key-injector");
 
 const { ApiError } = guard;
@@ -50,7 +50,7 @@ function createAgent(options = {}) {
 
   const registry = createRegistry({ loadMapping });
   // 잘못된 DAW_BUNDLE_ID·DAW_PROCESS는 여기서 예외로 시작을 막는다.
-  const injector = createInjector({ platform: options.platform, execFile, dawBundleId, dawProcess, log });
+  const injector = createInjector({ platform: options.platform, execFile, spawn: options.spawn, dawBundleId, dawProcess, log });
   const keyQueue = createQueue({ maxWaiting: MAX_WAITING }); // Git 대기열은 C2가 따로 만든다
   const pairing = createPairing({ dataDir, now, log });
 
@@ -87,7 +87,13 @@ function createAgent(options = {}) {
   }
 
   function runKey(item, combo, signal) {
-    injector.check(combo); // 이 PC에서 쓸 수 없는 조합은 대기열에 넣지 않고 409
+    if (dryRun) {
+      if (!parseCombo(KEY_CODES, MODIFIERS, combo) && !parseCombo(WIN_VK, WIN_MODIFIERS, combo)) {
+        throw new ApiError(409, "COMMAND_UNAVAILABLE", "쓸 수 없는 키 조합입니다");
+      }
+    } else {
+      injector.check(combo); // 이 PC에서 쓸 수 없는 조합은 대기열에 넣지 않고 409
+    }
     return keyQueue.enqueue(() => {
       if (dryRun) {
         log.log("[DRY_RUN]", combo);

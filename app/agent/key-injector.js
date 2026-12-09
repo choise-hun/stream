@@ -2,6 +2,7 @@
 // OS 키 주입(명세 V1-C1b §3). macOS는 osascript 1회 호출, Windows는 상주 PowerShell 도우미.
 // 이 모듈은 DAW 이름만 받고 DAW별 로직을 갖지 않는다. 키는 다시 보내지 않는다(성공 여부를 알 수 없어서).
 const path = require("path");
+const { spawn: nodeSpawn } = require("child_process");
 const { ApiError } = require("./http-guard");
 const {
   WIN_VK, WIN_MODIFIERS, validBundleId, normalizeProcessName, parseCombo, keyScript,
@@ -16,12 +17,14 @@ const MSG = {
   EXECUTION_TIMEOUT: "키 입력이 5초 안에 끝나지 않았어요. 입력이 전달됐는지 확인하고 필요하면 다시 누르세요.",
   INPUT_MAC: "키를 보내지 못했어요. 시스템 설정의 접근성·자동화 권한을 확인하세요.",
   INPUT_WIN: "키를 보내지 못했어요. DAW를 관리자 권한 없이 실행했는지, PowerShell 실행이 허용돼 있는지 확인하세요.",
+  MODIFIER_HELD: "Shift, Ctrl, Alt, Windows 키에서 손을 떼고 다시 누르세요.",
 };
 const fail = (code, message) => new ApiError(code === "EXECUTION_TIMEOUT" ? 504 : 502, code, message);
 
 function createInjector(options = {}) {
   const platform = options.platform || process.platform;
   const execFile = options.execFile;
+  const spawn = options.spawn || nodeSpawn;
   const log = options.log || console;
   const execTimeout = options.execTimeoutMs || EXEC_TIMEOUT_MS;
   const readyTimeout = options.readyTimeoutMs || READY_TIMEOUT_MS;
@@ -87,17 +90,18 @@ function createInjector(options = {}) {
         killHelper(h);
         settle(reject, fail("INPUT_FAILED", MSG.INPUT_WIN));
       }, readyTimeout);
-      timer.unref?.();
     });
     h.ready.catch(() => {}); // 처리되지 않은 거절 방지. 호출한 쪽이 따로 받는다.
     let child;
     try {
-      child = execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-File", helperPath], { windowsHide: true });
+      child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-File", helperPath], {
+        windowsHide: true,
+        stdio: "pipe",
+      });
     } catch (e) {
       log.error("PowerShell 도우미를 시작하지 못했습니다:", e.message);
       h.exited = true;
-      h.ready = Promise.reject(fail("INPUT_FAILED", MSG.INPUT_WIN));
-      h.ready.catch(() => {});
+      h.onDead();
       return h;
     }
     h.child = child;
@@ -156,7 +160,6 @@ function createInjector(options = {}) {
         killHelper(h); // 시간이 지난 응답은 버린다. 다음 요청에서 새로 시작한다
         reject(fail("EXECUTION_TIMEOUT", MSG.EXECUTION_TIMEOUT));
       }, execTimeout);
-      timer.unref?.();
       h.pending = {
         id,
         resolve: (m) => { clearTimeout(timer); h.pending = null; resolve(m); },
@@ -167,6 +170,7 @@ function createInjector(options = {}) {
     if (reply.ok === true) return;
     if (reply.detail) log.error("키 입력 실패:", String(reply.detail).slice(0, 200));
     if (reply.code === "TARGET_NOT_FOREGROUND") throw fail("TARGET_NOT_FOREGROUND", MSG.TARGET_NOT_FOREGROUND);
+    if (reply.code === "INPUT_FAILED" && reply.detail === "modifier held") throw fail("INPUT_FAILED", MSG.MODIFIER_HELD);
     throw fail("INPUT_FAILED", MSG.INPUT_WIN);
   }
 

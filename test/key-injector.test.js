@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawn: spawnChild } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const test = require('node:test');
@@ -24,7 +25,7 @@ const until = async (fn, ms = 1000) => {
 // 가짜 도우미: stdin으로 받은 줄을 requests에 모으고, reply()로 한 줄 응답을 돌려준다.
 function fakeHelperFactory({ autoReady = true } = {}) {
   const helpers = [];
-  const execFile = (command, args, options) => {
+  const spawn = (command, args, options) => {
     const child = new EventEmitter();
     child.stdin = new PassThrough();
     child.stdout = new PassThrough();
@@ -45,16 +46,16 @@ function fakeHelperFactory({ autoReady = true } = {}) {
     if (autoReady) setImmediate(() => h.say({ ready: true }));
     return child;
   };
-  return { execFile, helpers };
+  return { spawn, helpers };
 }
 
-const win = (execFile, extra = {}) => createInjector({ platform: 'win32', execFile, dawProcess: 'Studio One', log: silent, ...extra });
+const win = (spawn, extra = {}) => createInjector({ platform: 'win32', spawn, dawProcess: 'Studio One', log: silent, ...extra });
 const lastReq = (h) => JSON.parse(h.requests.at(-1));
 const code = async (p) => { try { await p; return null; } catch (e) { return [e.status, e.code]; } };
 
 test('K1 Windows 변환: 허용된 조합은 숫자로, 나머지는 도우미에 보내지 않고 409', async () => {
-  const { execFile, helpers } = fakeHelperFactory();
-  const inj = win(execFile);
+  const { spawn, helpers } = fakeHelperFactory();
+  const inj = win(spawn);
   const p = inj.press('Ctrl+Shift+F19');
   await until(() => helpers[0] && helpers[0].requests.length === 1);
   const req = lastReq(helpers[0]);
@@ -69,8 +70,8 @@ test('K1 Windows 변환: 허용된 조합은 숫자로, 나머지는 도우미�
 });
 
 test('K2 도우미 입력은 숫자·허용 이름만 든 한 줄 JSON이다', async () => {
-  const { execFile, helpers } = fakeHelperFactory();
-  const inj = win(execFile, { dawProcess: 'Studio One.exe' });
+  const { spawn, helpers } = fakeHelperFactory();
+  const inj = win(spawn, { dawProcess: 'Studio One.exe' });
   const p = inj.press('Alt+F13');
   await until(() => helpers[0] && helpers[0].requests.length === 1);
   const raw = helpers[0].requests[0];
@@ -82,14 +83,15 @@ test('K2 도우미 입력은 숫자·허용 이름만 든 한 줄 JSON이다', a
   helpers[0].say({ id: req.id, ok: true });
   await p;
   assert.equal(helpers[0].command, 'powershell.exe');
+  assert.deepEqual(helpers[0].options, { windowsHide: true, stdio: 'pipe' });
   assert.ok(Array.isArray(helpers[0].args) && helpers[0].args.includes('-NoProfile'));
   assert.ok(!helpers[0].args.some((a) => /bypass/i.test(a)), '실행 정책 우회 옵션을 쓰지 않는다');
   inj.close();
 });
 
 test('K3 도우미는 한 번만 시작하고 요청은 앞 응답 뒤에만 쓴다', async () => {
-  const { execFile, helpers } = fakeHelperFactory();
-  const inj = win(execFile);
+  const { spawn, helpers } = fakeHelperFactory();
+  const inj = win(spawn);
   const a = inj.press('F19');
   await until(() => helpers[0] && helpers[0].requests.length === 1);
   helpers[0].say({ id: lastReq(helpers[0]).id, ok: true });
@@ -103,8 +105,8 @@ test('K3 도우미는 한 번만 시작하고 요청은 앞 응답 뒤에만 쓴
 });
 
 test('K4 도우미 응답 코드가 그대로 오류 코드가 되고 모르는 코드는 INPUT_FAILED', async () => {
-  const { execFile, helpers } = fakeHelperFactory();
-  const inj = win(execFile);
+  const { spawn, helpers } = fakeHelperFactory();
+  const inj = win(spawn);
   const cases = [['TARGET_NOT_FOREGROUND', [502, 'TARGET_NOT_FOREGROUND']], ['INPUT_FAILED', [502, 'INPUT_FAILED']], ['WHAT', [502, 'INPUT_FAILED']]];
   for (const [reply, expected] of cases) {
     const n = helpers[0] ? helpers[0].requests.length : 0;
@@ -116,10 +118,43 @@ test('K4 도우미 응답 코드가 그대로 오류 코드가 되고 모르는 
   inj.close();
 });
 
+test('상주 도우미는 응답 누계가 1 MiB를 넘은 뒤에도 같은 프로세스에서 처리한다', { timeout: 10000 }, async (t) => {
+  const script = `
+    const lines = require('node:readline').createInterface({ input: process.stdin });
+    process.stdout.write('{"ready":true}\\n');
+    lines.on('line', (line) => {
+      const { id } = JSON.parse(line);
+      process.stdout.write(JSON.stringify({ id, ok: true, detail: 'x'.repeat(4096) }) + '\\n');
+    });
+  `;
+  const children = [];
+  const inj = win((_command, _args, options) => {
+    const child = spawnChild(process.execPath, ['-e', script], options);
+    children.push(child);
+    return child;
+  });
+  t.after(() => inj.close());
+  for (let i = 0; i < 257; i++) await inj.press('F19');
+  assert.equal(children.length, 1);
+  assert.equal(children[0].exitCode, null);
+});
+
+test('Windows 수식 키 충돌은 기존 502 코드와 다시 시도할 방법을 반환한다', async (t) => {
+  const { spawn, helpers } = fakeHelperFactory();
+  const inj = win(spawn);
+  t.after(() => inj.close());
+  const pressing = inj.press('Ctrl+F19');
+  const rejected = assert.rejects(pressing, { status: 502, code: 'INPUT_FAILED', message: /손을 떼고/ });
+  await until(() => helpers[0]?.requests.length === 1);
+  helpers[0].say({ id: lastReq(helpers[0]).id, ok: false, code: 'INPUT_FAILED', detail: 'modifier held' });
+  await rejected;
+  assert.equal(helpers[0].requests.length, 1);
+});
+
 test('K5 시간 초과는 504, 도우미를 종료하고 다음 요청은 새 도우미. 키는 다시 보내지 않는다', async () => {
   assert.equal(EXEC_TIMEOUT_MS, 5000);
-  const { execFile, helpers } = fakeHelperFactory();
-  const inj = win(execFile, { execTimeoutMs: 40 });
+  const { spawn, helpers } = fakeHelperFactory();
+  const inj = win(spawn, { execTimeoutMs: 40 });
   const p = code(inj.press('F19'));
   await until(() => helpers[0] && helpers[0].requests.length === 1);
   assert.deepEqual(await p, [504, 'EXECUTION_TIMEOUT']);
@@ -135,8 +170,8 @@ test('K5 시간 초과는 504, 도우미를 종료하고 다음 요청은 새 �
 });
 
 test('K6 도우미가 응답 전에 죽으면 502, 다시 보내지 않고 다음 요청에서 재시작', async () => {
-  const { execFile, helpers } = fakeHelperFactory();
-  const inj = win(execFile);
+  const { spawn, helpers } = fakeHelperFactory();
+  const inj = win(spawn);
   const p = code(inj.press('F19'));
   await until(() => helpers[0] && helpers[0].requests.length === 1);
   helpers[0].die();
@@ -151,7 +186,7 @@ test('K6 도우미가 응답 전에 죽으면 502, 다시 보내지 않고 다�
 
 test('K7 준비 전에 죽거나 준비 시간이 지나면 INPUT_FAILED이고 다음 요청에서 다시 시도', async () => {
   const dead = fakeHelperFactory({ autoReady: false });
-  const inj = win(dead.execFile);
+  const inj = win(dead.spawn);
   const p = code(inj.press('F19'));
   await until(() => dead.helpers.length === 1);
   dead.helpers[0].die();
@@ -159,7 +194,7 @@ test('K7 준비 전에 죽거나 준비 시간이 지나면 INPUT_FAILED이고 �
   assert.equal(dead.helpers[0].requests.length, 0);
 
   const slow = fakeHelperFactory({ autoReady: false });
-  const inj2 = win(slow.execFile, { readyTimeoutMs: 30 });
+  const inj2 = win(slow.spawn, { readyTimeoutMs: 30 });
   assert.deepEqual(await code(inj2.press('F19')), [502, 'INPUT_FAILED']);
   assert.ok(slow.helpers[0].child.killed);
   const q = code(inj2.press('F19'));
@@ -171,19 +206,19 @@ test('K7 준비 전에 죽거나 준비 시간이 지나면 INPUT_FAILED이고 �
   inj2.close();
 });
 
-test('K7b execFile 자체가 실패해도 INPUT_FAILED', async () => {
+test('K7b spawn 자체가 실패해도 INPUT_FAILED', async () => {
   const inj = win(() => { throw new Error('spawn powershell.exe ENOENT'); });
   assert.deepEqual(await code(inj.press('F19')), [502, 'INPUT_FAILED']);
 });
 
 test('K8 에이전트 대기열 통합: 도우미에는 한 번에 하나만 가고 시간 초과 뒤에도 막히지 않는다', async () => {
-  const { execFile, helpers } = fakeHelperFactory();
+  const { spawn, helpers } = fakeHelperFactory();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sds-k8-'));
   fs.writeFileSync(path.join(root, 'mapping.json'), JSON.stringify([{ key: 'F19', name: 'a' }, { key: 'F18', name: 'b' }, { key: 'F17', name: 'c' }]));
   fs.mkdirSync(path.join(root, 'public'));
   const agent = createAgent({
     publicDir: path.join(root, 'public'), dataDir: path.join(root, 'data'), mappingPath: path.join(root, 'mapping.json'),
-    platform: 'win32', dawProcess: 'Studio One', execFile, log: silent,
+    platform: 'win32', dawProcess: 'Studio One', spawn, log: silent,
   });
   // HTTP 없이 같은 대기열 경로를 확인하려고 주입기를 직접 쓰되, 서버의 실제 조립(createAgent)이 시작되는지도 함께 본다.
   assert.equal(typeof agent.server.close, 'function');
@@ -192,7 +227,7 @@ test('K8 에이전트 대기열 통합: 도우미에는 한 번에 하나만 가
 
   const { createQueue } = require('../app/agent/execution');
   const q = createQueue({ maxWaiting: 20 });
-  const inj = win(execFile, { execTimeoutMs: 40 });
+  const inj = win(spawn, { execTimeoutMs: 40 });
   const run = (k) => q.enqueue(() => inj.press(k));
   const results = [code(run('F19')), code(run('F18')), code(run('F17'))];
   await until(() => helpers.length === 1 && helpers[0].requests.length === 1);
@@ -257,16 +292,16 @@ test('K10 DAW_BUNDLE_ID·DAW_PROCESS 형식 검사', () => {
 });
 
 test('K10b Windows에서 DAW_PROCESS가 없으면 도우미를 시작하지 않고 409', async () => {
-  const { execFile, helpers } = fakeHelperFactory();
-  const inj = createInjector({ platform: 'win32', execFile, log: silent });
+  const { spawn, helpers } = fakeHelperFactory();
+  const inj = createInjector({ platform: 'win32', spawn, log: silent });
   assert.deepEqual(await code(inj.press('F19')), [409, 'COMMAND_UNAVAILABLE']);
   assert.equal(helpers.length, 0);
   assert.throws(() => inj.check('F19'));
 });
 
 test('K11 close는 도우미를 정리하고 없을 때도 예외가 없다', async () => {
-  const { execFile, helpers } = fakeHelperFactory();
-  const inj = win(execFile);
+  const { spawn, helpers } = fakeHelperFactory();
+  const inj = win(spawn);
   inj.close();
   const p = inj.press('F19');
   await until(() => helpers[0] && helpers[0].requests.length === 1);
