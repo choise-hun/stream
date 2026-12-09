@@ -440,9 +440,10 @@ test('T18 등록된 키는 셸 없이 osascript 인자 배열로 한 번 실행�
   const [{ command, args, options }] = ctx.calls;
   assert.equal(command, 'osascript');
   assert.ok(Array.isArray(args) && args.every((a) => typeof a === 'string'));
-  assert.ok(args.filter((_, i) => i % 2 === 0).every((a) => a === '-e'));
-  const lines = args.filter((_, i) => i % 2 === 1);
-  assert.equal(lines.at(-1), 'tell application "System Events" to key code 80 using {command down, shift down}');
+  assert.deepEqual(args.slice(0, 2), ['-l', 'JavaScript']);
+  assert.ok(args.slice(2).filter((_, i) => i % 2 === 0).every((a) => a === '-e'));
+  const lines = args.slice(2).filter((_, i) => i % 2 === 1);
+  assert.equal(lines.at(-1), 'se.keyCode(80, { using: ["command down","shift down"] });');
   assert.ok(lines.some((l) => l.includes('TARGET_NOT_FOREGROUND')), '앞 창 확인 줄이 있다');
   assert.deepEqual(options, { timeout: 5000 });
 });
@@ -471,7 +472,7 @@ function heldExec() {
   state.execFile = (_command, args, _options, cb) => {
     state.active += 1;
     state.maxActive = Math.max(state.maxActive, state.active);
-    state.order.push(args.find((a) => a.includes('key code')));
+    state.order.push(args.find((a) => a.includes('keyCode')));
     state.callbacks.push((err, stderr) => { state.active -= 1; cb(err || null, '', stderr || ''); });
   };
   return state;
@@ -550,7 +551,7 @@ test('T21 대기 중 연결이 끊긴 요청은 실행하지 않고 다음 요�
   await until(() => held.callbacks.length === 2);
   held.callbacks[1]();
   assert.deepEqual([(await first).status, (await third).status], [200, 200]);
-  assert.deepEqual(held.order.map((l) => l.match(/key code (\d+)/)[1]), ['80', '64'], 'F18(79)은 실행되지 않았다');
+  assert.deepEqual(held.order.map((l) => l.match(/keyCode\((\d+)/)[1]), ['80', '64'], 'F18(79)은 실행되지 않았다');
 });
 
 test('대기열 단위: 들어온 순서대로 실행하고 취소된 대기 항목은 건너뛴다', async () => {
@@ -589,7 +590,7 @@ test('T22 findByCid는 정확히 하나일 때만 항목을 돌려준다', () =>
   assert.equal(registry.findByKey(undefined), null);
   assert.equal(keyScript('constructor', 'com.x.y'), null);
   assert.equal(keyScript('F19', 'x"y'), null);
-  assert.equal(keyScript('F19', 'com.x.y').length, 10);
+  assert.equal(keyScript('F19', 'com.x.y').length, 8);
 });
 
 // ---------- 정적 파일: T23·T24 ----------
@@ -759,7 +760,7 @@ test('C2a 프로파일을 만들고 배치를 저장해 누르면 키가 한 번
   assert.deepEqual(r.json, { ok: true, state: null });
   assert.equal(ctx.calls.length, 1);
   assert.equal(ctx.calls[0].command, 'osascript');
-  assert.ok(ctx.calls[0].args.some((a) => a.includes('key code 80')), 'F19');
+  assert.ok(ctx.calls[0].args.some((a) => a.includes('keyCode(80')), 'F19');
   assert.ok(!fs.readFileSync(path.join(ctx.dataDir, 'profiles', `${profileId}.json`), 'utf8').includes('F19'));
   // 낡은 revision·없는 버튼·잘못된 필드
   const stale = await api('POST', '/press', { ...body, requestId: reqUuid(2), revision: 1 });
@@ -777,11 +778,11 @@ test('C2a 키 파일(app/data/bindings)을 바꾸면 다시 켜지 않아도 새
   fs.mkdirSync(path.join(ctx.dataDir, 'bindings'), { recursive: true });
   fs.writeFileSync(path.join(ctx.dataDir, 'bindings', 'studio-one.json'), JSON.stringify({ version: 1, bindings: { test: { mac: 'Command+F18' } } }));
   await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(1) });
-  assert.ok(ctx.calls[0].args.some((a) => a.includes('key code 79 using {command down}')), 'F18 + Command');
+  assert.ok(ctx.calls[0].args.some((a) => a.includes('keyCode(79, { using: ["command down"] })')), 'F18 + Command');
   fs.writeFileSync(path.join(ctx.dataDir, 'bindings', 'studio-one.json'), '{ 깨짐');
   const r = await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(2) });
   assert.equal(r.status, 200, '읽을 수 없는 키 파일이면 mapping.json의 mac 키로 돌아간다');
-  assert.ok(ctx.calls[1].args.some((a) => a.includes('key code 80')));
+  assert.ok(ctx.calls[1].args.some((a) => a.includes('keyCode(80')));
 });
 
 test('A11 경로의 프로파일 ID가 UUID가 아니면 404이고 저장 폴더를 만들지 않는다', async (t) => {

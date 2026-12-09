@@ -34,26 +34,27 @@ function parseCombo(keys, modifiers, combo) {
   return { mods: parts.map((m) => modifiers[m]), key: keys[key] };
 }
 
-// "Command+Control+F19" -> AppleScript 줄(§3.4). 조합이나 번들 ID가 허용되지 않으면 null.
+// "Command+Control+F19" -> JXA(JavaScript for Automation) 줄. 조합이나 번들 ID가 허용되지 않으면 null.
+// AppleScript 대신 JXA를 쓴다: macOS 27에서 `osascript` AppleScript 구성요소가 열리지 않는 PC가 있었다(2026-12-09 실측).
+// osascript는 ["-l", "JavaScript", "-e", 줄, ...]로 부른다(MAC_OSA_ARGS).
 function keyScript(combo, dawBundleId) {
   if (!validBundleId(dawBundleId)) return null;
   const parsed = parseCombo(KEY_CODES, MODIFIERS, combo);
   if (!parsed) return null;
-  const using = parsed.mods.length ? ` using {${parsed.mods.join(", ")}}` : "";
-  const id = dawBundleId;
+  const using = parsed.mods.length ? `, { using: ${JSON.stringify(parsed.mods)} }` : "";
+  const id = JSON.stringify(dawBundleId);
   return [
-    `if not (application id "${id}" is running) then error "TARGET_NOT_FOREGROUND" number 1001`,
-    `tell application id "${id}" to activate`,
-    `set frontId to ""`,
-    `repeat 10 times`,
-    `tell application "System Events" to set frontId to bundle identifier of first application process whose frontmost is true`,
-    `if frontId is "${id}" then exit repeat`,
-    `delay 0.05`,
-    `end repeat`,
-    `if frontId is not "${id}" then error "TARGET_NOT_FOREGROUND" number 1001`,
-    `tell application "System Events" to key code ${parsed.key}${using}`,
+    `const id = ${id}, se = Application("System Events"), cur = Application.currentApplication();`,
+    `cur.includeStandardAdditions = true;`,
+    `if (se.processes.whose({ bundleIdentifier: id }).length === 0) throw new Error("TARGET_NOT_FOREGROUND");`,
+    `Application(id).activate();`,
+    `let front = "";`,
+    `for (let i = 0; i < 10 && front !== id; i++) { front = se.processes.whose({ frontmost: true })[0].bundleIdentifier(); if (front !== id) cur.delay(0.05); }`,
+    `if (front !== id) throw new Error("TARGET_NOT_FOREGROUND");`,
+    `se.keyCode(${parsed.key}${using});`,
   ];
 }
+const MAC_OSA_ARGS = ["-l", "JavaScript"];
 
 function createRegistry({ loadMapping }) {
   const items = () => {
@@ -120,6 +121,7 @@ function createQueue({ maxWaiting }) {
 }
 
 module.exports = {
+  MAC_OSA_ARGS,
   KEY_CODES, MODIFIERS, WIN_VK, WIN_MODIFIERS, validBundleId, validProcessName, normalizeProcessName,
   parseCombo, keyScript, createRegistry, createQueue,
 };

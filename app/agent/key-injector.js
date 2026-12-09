@@ -5,7 +5,7 @@ const path = require("path");
 const { spawn: nodeSpawn } = require("child_process");
 const { ApiError } = require("./http-guard");
 const {
-  WIN_VK, WIN_MODIFIERS, validBundleId, normalizeProcessName, parseCombo, keyScript,
+  WIN_VK, WIN_MODIFIERS, validBundleId, normalizeProcessName, parseCombo, keyScript, MAC_OSA_ARGS,
 } = require("./execution");
 
 const EXEC_TIMEOUT_MS = 5000;
@@ -15,7 +15,8 @@ const STDERR_KEEP = 2048;
 const MSG = {
   TARGET_NOT_FOREGROUND: "DAW가 꺼져 있거나 앞으로 오지 않았어요. DAW를 켜고 다시 누르세요.",
   EXECUTION_TIMEOUT: "키 입력이 5초 안에 끝나지 않았어요. 입력이 전달됐는지 확인하고 필요하면 다시 누르세요.",
-  INPUT_MAC: "키를 보내지 못했어요. 시스템 설정의 접근성·자동화 권한을 확인하세요.",
+  INPUT_MAC: "키를 보내지 못했어요. 시스템 설정 > 개인정보 보호 > 접근성에서 이 에이전트를 실행한 앱(터미널 등)을 허용하세요.",
+  INPUT_MAC_OTHER: "키를 보내지 못했어요. 접근성·자동화 권한과 osascript 동작을 확인하세요.",
   INPUT_WIN: "키를 보내지 못했어요. DAW를 관리자 권한 없이 실행했는지, PowerShell 실행이 허용돼 있는지 확인하세요.",
   MODIFIER_HELD: "Shift, Ctrl, Alt, Windows 키에서 손을 떼고 다시 누르세요.",
 };
@@ -57,7 +58,7 @@ function createInjector(options = {}) {
 
   // ---------- macOS ----------
   function pressMac(combo) {
-    const args = keyScript(combo, dawBundleId).flatMap((l) => ["-e", l]);
+    const args = [...MAC_OSA_ARGS, ...keyScript(combo, dawBundleId).flatMap((l) => ["-e", l])];
     return new Promise((resolve, reject) => {
       execFile("osascript", args, { timeout: execTimeout }, (err, _o, stderr) => {
         if (!err) return resolve();
@@ -65,7 +66,9 @@ function createInjector(options = {}) {
         if (err.killed) return reject(fail("EXECUTION_TIMEOUT", MSG.EXECUTION_TIMEOUT));
         if (text.includes("TARGET_NOT_FOREGROUND")) return reject(fail("TARGET_NOT_FOREGROUND", MSG.TARGET_NOT_FOREGROUND));
         log.error("osascript 실패:", text.trim());
-        return reject(fail("INPUT_FAILED", MSG.INPUT_MAC));
+        // 1002: 접근성(키스트로크 전송) 권한 없음. 그 밖의 실패는 권한 문제로 단정하지 않는다.
+        if (text.includes("(1002)")) return reject(fail("INPUT_FAILED", MSG.INPUT_MAC));
+        return reject(fail("INPUT_FAILED", MSG.INPUT_MAC_OTHER));
       });
     });
   }
