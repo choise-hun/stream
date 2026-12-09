@@ -282,9 +282,18 @@ function createProfileStore({ dataDir, presetsDir, adapters, uuid = crypto.rando
     ensure();
     const p = readJsonFile(fileOf(id));
     if (p === undefined) throw notFound("없는 프로파일입니다");
-    const ok = isObj(p) && p.schemaVersion === 1 && p.id === id && typeof p.name === "string" && adapters.ids.includes(p.adapter) &&
-      isObj(p.layouts) && DEVICES.every((d) => isObj(p.layouts[d]) && Number.isInteger(p.layouts[d].revision) && Array.isArray(p.layouts[d].pages));
-    if (!ok) throw corrupt();
+    if (!isObj(p) || p.schemaVersion !== 1 || p.id !== id || !adapters.ids.includes(p.adapter) || !isObj(p.layouts)) throw corrupt();
+    try {
+      cleanName(p.name);
+      for (const device of DEVICES) {
+        const layout = p.layouts[device];
+        if (!isObj(layout) || !Number.isInteger(layout.revision) || layout.revision < 1 || !Array.isArray(layout.folders)) throw corrupt();
+        // 현재 PC의 명령 등록 상태는 저장 파일의 구조와 별개다. 어댑터 소유권은 저장·실행 시 검사한다.
+        validateLayout(layout, { adapter: p.adapter, ownerOf: () => undefined });
+      }
+    } catch (e) {
+      throw e instanceof ApiError ? corrupt() : e;
+    }
     return p;
   }
 

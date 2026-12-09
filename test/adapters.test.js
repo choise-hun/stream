@@ -167,6 +167,26 @@ test('A6 cid가 중복이면 목록에 한 번만 나오고 available: false이�
   await assert.rejects(s.adapters.get('studio-one').execute('rec', {}), { code: 'COMMAND_UNAVAILABLE' });
 });
 
+test('A6 중복 CID의 키도 다른 CID와 충돌하면 실행을 막는다', async (t) => {
+  const mapping = [
+    { cid: 'a', key: 'F1' }, { cid: 'a', key: 'F2' }, { cid: 'a', key: 'F2' },
+    { cid: 'b', key: 'F1' }, { cid: 'c', key: 'F2' }, { cid: 'd', key: 'F3' },
+  ];
+  const mac = setup(t, { platform: 'darwin', mapping });
+  assert.deepEqual(available(mac.adapters), { a: false, b: false, c: false, d: true });
+  for (const cid of ['a', 'b', 'c']) {
+    await assert.rejects(mac.adapters.get('studio-one').execute(cid, {}), { code: 'COMMAND_UNAVAILABLE' });
+  }
+  assert.deepEqual(mac.pressed, []);
+
+  const override = setup(t, { platform: 'darwin', mapping, bindings: { a: { mac: 'F3' } } });
+  assert.deepEqual(available(override.adapters), { a: false, b: true, c: true, d: false });
+  const win = setup(t, { platform: 'win32', mapping, bindings: { a: { win: 'F3' }, d: { win: 'F3' }, b: { win: 'F4' } } });
+  assert.deepEqual(available(win.adapters), { a: false, b: true, c: false, d: false });
+  await assert.rejects(win.adapters.get('studio-one').execute('d', {}), { code: 'COMMAND_UNAVAILABLE' });
+  assert.deepEqual(win.pressed, []);
+});
+
 test('명령 목록은 표시용 필드만 담고 키 정보를 내보내지 않는다', (t) => {
   const s = setup(t, { mapping: [{ key: 'Command+F1', cid: 'x' }, { key: 'Command+F2', cid: 'y', name: '이름', vendor: 3 }] });
   const [x, y] = s.adapters.get('studio-one').commands();

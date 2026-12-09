@@ -75,3 +75,16 @@
 ## 6. 다음: V1-C2b
 
 [명세](../명세/V1-C2_구현명세.md) §7~§8·§10 C2b. 착수 때 §11.2의 공식 문서 세 가지(Windows URL 열기, `git status -z` 이름 바꾸기 형식, `execFile` timeout)를 확인한다. 이 PR이 머지된 뒤 시작한다.
+
+## 7. PR #6 리뷰 반영
+
+리뷰 기준 커밋은 `9b679fa`다. 세 지적을 회귀 테스트로 재현하고 수정했다.
+
+| 지적 | 반영과 검증 |
+| --- | --- |
+| [중복 CID의 키 충돌 누락](https://github.com/choise-hun/stream/pull/6#discussion_r4853381197) | `app/agent/adapters/studio-one.js`는 중복 CID의 각 항목에 현재 OS의 키 우선순위를 적용한다. 선택된 키가 다른 CID와 같으면 양쪽을 막는다. A6 회귀는 macOS 매핑 기본 키, macOS 재정의, Windows 명시 키와 충돌 명령의 입력 0회를 확인한다. |
+| [저장된 배치의 구조 검사 누락](https://github.com/choise-hun/stream/pull/6#discussion_r4853381208) | `app/agent/profiles.js`는 각 기기 배치를 기존 구조 검사기로 확인한다. 현재 PC의 명령 등록 상태와 파일 구조는 별개로 다룬다. HTTP 회귀는 페이지·격자·폴더·버튼 동작·리비전 손상에서 목록 제외, 조회·저장·누르기 `500 STORAGE_CORRUPT`, 파일 바이트 보존과 입력 0회를 확인한다. |
+| [대기 중 원 요청 취소로 재전송 응답 누락](https://github.com/choise-hun/stream/pull/6#discussion_r4853381215) | `app/server.js`는 연결이 끊긴 응답만 생략한다. 연결이 살아 있는 중복 요청은 `500 INTERNAL`을 받고, 같은 ID로 이후 재시도할 수 있다. A13 HTTP 회귀는 실제 로컬 소켓으로 재전송 응답, 취소된 키 입력의 실행 0회, 재시도 1회를 확인한다. |
+
+- 수정 전 `node --test --test-name-pattern='중복 CID의 키|원 요청이 대기 중|구조가 손상된 프로파일' test/adapters.test.js test/server.test.js`에서 3건 모두 실패했다. 각각 충돌 명령이 활성화됐고, 재전송 응답이 시간 내 오지 않았고, 손상 파일이 목록에 포함됐다.
+- 수정 후 `node --test test/*.test.js`는 Windows Node 22.23.5와 26.8.1에서 각각 97개 통과했다. 실제 키 주입·Studio One·Mac·브라우저 검증은 §4와 같다.

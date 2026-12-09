@@ -62,7 +62,7 @@ async function boot(t, opts = {}) {
   return { agent, port: agent.server.address().port, root, dataDir: path.join(root, 'data'), publicDir, logger, calls, clock };
 }
 
-function call(port, { method = 'GET', path: target = '/', headers = {}, json, body, host, origin, cookie } = {}) {
+function call(port, { method = 'GET', path: target = '/', headers = {}, json, body, host, origin, cookie, signal } = {}) {
   const hostHeader = host !== undefined ? host : `127.0.0.1:${port}`;
   const h = { Host: hostHeader, ...headers };
   if (origin !== null && !['GET', 'HEAD'].includes(method)) h.Origin = origin !== undefined ? origin : `http://${hostHeader}`;
@@ -73,7 +73,7 @@ function call(port, { method = 'GET', path: target = '/', headers = {}, json, bo
     h['Content-Type'] = 'application/json';
   }
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: target, headers: h, agent: noKeepAlive }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: target, headers: h, agent: noKeepAlive, signal }, (res) => {
       const parts = [];
       res.on('data', (c) => parts.push(c));
       res.on('end', () => {
@@ -812,6 +812,48 @@ test('A13 같은 requestId를 동시에 두 번 보내도 키는 한 번만 나�
   assert.equal(ctx.calls.length, 1);
 });
 
+test('A13 원 요청이 대기 중 끊겨도 재전송 연결에는 오류를 응답하고 같은 ID로 다시 시도할 수 있다', async (t) => {
+  const held = heldExec();
+  const { ctx, api, cookie, profileId } = await bootPaired(t, { execFile: held.execFile });
+  assert.equal((await api('PUT', `/profiles/${profileId}/layouts/phone`, {
+    baseRevision: 1, layout: phoneLayout([cmdButton('a', 'test')]),
+  })).status, 200);
+  const body = { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(7) };
+  const running = api('POST', '/press', { ...body, requestId: reqUuid(8) });
+  await until(() => held.callbacks.length === 1);
+
+  function bodyHandled() {
+    return new Promise((resolve) => {
+      ctx.agent.server.prependOnceListener('request', (req) => req.once('end', () => setImmediate(resolve)));
+    });
+  }
+  const firstSeen = bodyHandled();
+  const original = new AbortController();
+  const sendPress = (signal) => call(ctx.port, { method: 'POST', path: '/api/v1/press', json: body, cookie, signal });
+  const disconnected = assert.rejects(sendPress(original.signal), { code: 'ABORT_ERR' });
+  await firstSeen;
+  const duplicateSeen = bodyHandled();
+  const duplicate = sendPress(AbortSignal.timeout(2000));
+  await duplicateSeen;
+  original.abort();
+  await disconnected;
+  try {
+    const canceled = await duplicate;
+    assert.equal(canceled.status, 500);
+    assert.equal(canceled.json.code, 'INTERNAL');
+    assert.equal(held.callbacks.length, 1);
+  } finally {
+    held.callbacks[0]();
+    assert.equal((await running).status, 200);
+  }
+
+  const retry = sendPress(AbortSignal.timeout(2000));
+  await until(() => held.callbacks.length === 2);
+  held.callbacks[1]();
+  assert.equal((await retry).status, 200);
+  assert.equal(held.callbacks.length, 2, '취소된 요청은 실행하지 않고 재시도만 한 번 실행한다');
+});
+
 test('A14 기기에서 처리하는 동작은 INVALID_ACTION, 아직 지원하지 않는 PC 동작은 COMMAND_UNAVAILABLE이고 실행은 0회다', async (t) => {
   const { ctx, api, profileId } = await bootPaired(t);
   const slots = [
@@ -857,6 +899,38 @@ test('C2a 손상된 layout.json은 목록이 500 STORAGE_CORRUPT이고 파일을
   assert.equal(r.json.code, 'STORAGE_CORRUPT');
   assert.equal(fs.readFileSync(layoutFile(ctx), 'utf8'), '{ 깨짐');
   assert.equal(fs.existsSync(path.join(ctx.dataDir, 'profiles')), false);
+});
+
+test('C2a 구조가 손상된 프로파일은 목록에서 빼고 읽기·저장·누르기를 막으며 파일을 보존한다', async (t) => {
+  const { ctx, api, profileId } = await bootPaired(t);
+  const good = await api('POST', '/profiles', { presetId: 'studio-one-default', name: '정상' });
+  assert.equal(good.status, 201);
+  const file = path.join(ctx.dataDir, 'profiles', `${profileId}.json`);
+  const saved = fs.readFileSync(file, 'utf8');
+  const target = `/profiles/${profileId}`;
+  const damage = [
+    ['페이지', (l) => { l.pages = [{}]; }],
+    ['격자', (l) => { l.cols = 1; }],
+    ['폴더', (l) => { l.folders = null; }],
+    ['버튼 동작', (l) => { l.pages[0].slots = [{ id: 'a', label: '' }]; }],
+    ['리비전', (l) => { l.revision = 0; }],
+  ];
+  for (const [i, [part, corruptLayout]] of damage.entries()) {
+    const profile = JSON.parse(saved);
+    corruptLayout(profile.layouts.phone);
+    const bytes = JSON.stringify(profile);
+    fs.writeFileSync(file, bytes);
+    const listing = await api('GET', '/profiles');
+    assert.equal(listing.status, 200, part);
+    assert.deepEqual(listing.json.profiles.map((p) => p.id), [good.json.profile.id], part);
+    for (const response of [
+      await api('GET', target),
+      await api('PUT', `${target}/layouts/phone`, { baseRevision: 1, layout: phoneLayout([]) }),
+      await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 1, requestId: reqUuid(i + 1) }),
+    ]) assert.deepEqual([response.status, response.json.code], [500, 'STORAGE_CORRUPT'], part);
+    assert.equal(fs.readFileSync(file, 'utf8'), bytes, part);
+  }
+  assert.equal(ctx.calls.length, 0);
 });
 
 test('C2a 기존 DRY_RUN·/api/press 응답 모양은 그대로이고 프로파일 누르기도 DRY_RUN이면 키를 보내지 않는다', async (t) => {
