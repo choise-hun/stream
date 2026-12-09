@@ -10,17 +10,48 @@ const KEY_CODES = {
 const MODIFIERS = { Command: "command down", Shift: "shift down", Option: "option down", Control: "control down" };
 const own = (table, name) => Object.prototype.hasOwnProperty.call(table, name);
 
-// "Command+Control+F19" -> AppleScript 줄. 표의 자기 속성으로만 이뤄진 조합이 아니면 null.
-function keyScript(combo, dawBundleId) {
+// Windows 가상 키 코드 (Virtual-Key Codes). Win 키는 뺀다(시스템 예약 조합 때문).
+const WIN_VK = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["F" + (i + 1), 0x70 + i]));
+const WIN_MODIFIERS = { Ctrl: 0xa2, Shift: 0xa0, Alt: 0xa4 };
+
+const BUNDLE_ID_RE = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+const PROCESS_NAME_RE = /^[A-Za-z0-9 ._-]{1,64}$/;
+const validBundleId = (v) => typeof v === "string" && v.length <= 128 && BUNDLE_ID_RE.test(v);
+const validProcessName = (v) => typeof v === "string" && PROCESS_NAME_RE.test(v);
+// 끝의 .exe를 떼고 돌려준다. 형식이 틀리면 null.
+function normalizeProcessName(v) {
+  if (!validProcessName(v)) return null;
+  const name = v.replace(/\.exe$/i, "");
+  return validProcessName(name) ? name : null;
+}
+
+// "Ctrl+Shift+F19" -> { mods: [수식 값...], key: 값 }. 표의 자기 속성만 인정하고 같은 수식은 두 번 쓸 수 없다. 아니면 null.
+function parseCombo(keys, modifiers, combo) {
   if (typeof combo !== "string") return null;
   const parts = combo.split("+");
   const key = parts.pop();
-  if (!own(KEY_CODES, key) || !parts.every((m) => own(MODIFIERS, m))) return null;
-  const using = parts.length ? ` using {${parts.map((m) => MODIFIERS[m]).join(", ")}}` : "";
+  if (!own(keys, key) || new Set(parts).size !== parts.length || !parts.every((m) => own(modifiers, m))) return null;
+  return { mods: parts.map((m) => modifiers[m]), key: keys[key] };
+}
+
+// "Command+Control+F19" -> AppleScript 줄(§3.4). 조합이나 번들 ID가 허용되지 않으면 null.
+function keyScript(combo, dawBundleId) {
+  if (!validBundleId(dawBundleId)) return null;
+  const parsed = parseCombo(KEY_CODES, MODIFIERS, combo);
+  if (!parsed) return null;
+  const using = parsed.mods.length ? ` using {${parsed.mods.join(", ")}}` : "";
+  const id = dawBundleId;
   return [
-    `tell application id "${dawBundleId}" to activate`,
+    `if not (application id "${id}" is running) then error "TARGET_NOT_FOREGROUND" number 1001`,
+    `tell application id "${id}" to activate`,
+    `set frontId to ""`,
+    `repeat 10 times`,
+    `tell application "System Events" to set frontId to bundle identifier of first application process whose frontmost is true`,
+    `if frontId is "${id}" then exit repeat`,
     `delay 0.05`,
-    `tell application "System Events" to key code ${KEY_CODES[key]}${using}`,
+    `end repeat`,
+    `if frontId is not "${id}" then error "TARGET_NOT_FOREGROUND" number 1001`,
+    `tell application "System Events" to key code ${parsed.key}${using}`,
   ];
 }
 
@@ -87,4 +118,7 @@ function createQueue({ maxWaiting }) {
   };
 }
 
-module.exports = { KEY_CODES, MODIFIERS, keyScript, createRegistry, createQueue };
+module.exports = {
+  KEY_CODES, MODIFIERS, WIN_VK, WIN_MODIFIERS, validBundleId, validProcessName, normalizeProcessName,
+  parseCombo, keyScript, createRegistry, createQueue,
+};

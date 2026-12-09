@@ -9,7 +9,8 @@ const os = require("os");
 const { execFile: nodeExecFile } = require("child_process");
 const guard = require("./agent/http-guard");
 const { createPairing } = require("./agent/pairing");
-const { keyScript, createRegistry, createQueue } = require("./agent/execution");
+const { KEY_CODES, MODIFIERS, WIN_VK, WIN_MODIFIERS, parseCombo, createRegistry, createQueue } = require("./agent/execution");
+const { createInjector } = require("./agent/key-injector");
 
 const { ApiError } = guard;
 const COOKIE_NAME = "sds_device";
@@ -30,6 +31,7 @@ function createAgent(options = {}) {
   const mappingPath = options.mappingPath || process.env.MAPPING || path.join(root, "..", "out", "mapping.json");
   const dawBundleId = options.dawBundleId || process.env.DAW_BUNDLE_ID || "com.fender.studioapp"; // Studio Pro 8
   const dryRun = options.dryRun !== undefined ? !!options.dryRun : !!process.env.DRY_RUN;
+  const dawProcess = options.dawProcess || process.env.DAW_PROCESS || undefined; // Windows: 대상 프로세스 이름(기본값 없음)
   const execFile = options.execFile || nodeExecFile;
   const now = options.now || Date.now;
   const networkInterfaces = options.networkInterfaces || os.networkInterfaces;
@@ -47,6 +49,8 @@ function createAgent(options = {}) {
   }
 
   const registry = createRegistry({ loadMapping });
+  // 잘못된 DAW_BUNDLE_ID·DAW_PROCESS는 여기서 예외로 시작을 막는다.
+  const injector = createInjector({ platform: options.platform, execFile, spawn: options.spawn, dawBundleId, dawProcess, log });
   const keyQueue = createQueue({ maxWaiting: MAX_WAITING }); // Git 대기열은 C2가 따로 만든다
   const pairing = createPairing({ dataDir, now, log });
 
@@ -83,19 +87,19 @@ function createAgent(options = {}) {
   }
 
   function runKey(item, combo, signal) {
-    const lines = keyScript(combo, dawBundleId);
-    if (!lines) return Promise.reject(new Error("지원하지 않는 키: " + combo));
-    const args = lines.flatMap((l) => ["-e", l]);
+    if (dryRun) {
+      if (!parseCombo(KEY_CODES, MODIFIERS, combo) && !parseCombo(WIN_VK, WIN_MODIFIERS, combo)) {
+        throw new ApiError(409, "COMMAND_UNAVAILABLE", "쓸 수 없는 키 조합입니다");
+      }
+    } else {
+      injector.check(combo); // 이 PC에서 쓸 수 없는 조합은 대기열에 넣지 않고 409
+    }
     return keyQueue.enqueue(() => {
       if (dryRun) {
         log.log("[DRY_RUN]", combo);
         return undefined;
       }
-      return new Promise((resolve, reject) =>
-        execFile("osascript", args, { timeout: 5000 }, (err, _o, stderr) =>
-          err ? reject(new Error((stderr && stderr.trim()) || err.message)) : resolve()
-        )
-      );
+      return injector.press(combo);
     }, { signal });
   }
 
@@ -221,6 +225,7 @@ function createAgent(options = {}) {
   }
 
   const server = http.createServer(handle);
+  server.on("close", () => injector.close());
 
   function issueStartupCode() {
     return pairing.issueCode();
