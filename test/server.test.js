@@ -62,7 +62,7 @@ async function boot(t, opts = {}) {
   return { agent, port: agent.server.address().port, root, dataDir: path.join(root, 'data'), publicDir, logger, calls, clock };
 }
 
-function call(port, { method = 'GET', path: target = '/', headers = {}, json, body, host, origin, cookie } = {}) {
+function call(port, { method = 'GET', path: target = '/', headers = {}, json, body, host, origin, cookie, signal } = {}) {
   const hostHeader = host !== undefined ? host : `127.0.0.1:${port}`;
   const h = { Host: hostHeader, ...headers };
   if (origin !== null && !['GET', 'HEAD'].includes(method)) h.Origin = origin !== undefined ? origin : `http://${hostHeader}`;
@@ -73,7 +73,7 @@ function call(port, { method = 'GET', path: target = '/', headers = {}, json, bo
     h['Content-Type'] = 'application/json';
   }
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: target, headers: h, agent: noKeepAlive }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: target, headers: h, agent: noKeepAlive, signal }, (res) => {
       const parts = [];
       res.on('data', (c) => parts.push(c));
       res.on('end', () => {
@@ -704,4 +704,239 @@ test('연결 화면은 연결 전에도 열리고 연결 코드 입력 요소만
   assert.match(r.text, /PC에 연결/);
   assert.match(r.text, /role="status"/);
   assert.match(r.text, /PC에 연결하지 못했어요\. 에이전트가 켜져 있는지 확인하세요\./);
+});
+
+// ---------- V1-C2a: 프로파일·명령·누르기 (명세 §6, §10 A11~A15) ----------
+
+const V1 = (ctx, cookie) => (method, target, json) => call(ctx.port, { method, path: `/api/v1${target}`, json, cookie });
+const reqUuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const phoneLayout = (slots) => ({ cols: 4, rows: 6, pages: [{ id: 'p1', name: '메인', slots }], folders: [] });
+const cmdButton = (id, cid) => ({ id, label: '', action: { type: 'command', cid, repoId: null } });
+
+async function bootPaired(t, opts) {
+  const ctx = await boot(t, opts);
+  const { cookie, deviceId } = await pairDevice(ctx);
+  const api = V1(ctx, cookie);
+  const first = (await api('GET', '/profiles')).json.profiles[0];
+  return { ctx, api, cookie, deviceId, profileId: first.id };
+}
+
+test('C2a 프로파일 경로는 연결 전에 401이고 연결 뒤에 목록·프리셋·명령이 나온다', async (t) => {
+  const ctx = await boot(t);
+  for (const [m, p] of [['GET', '/api/v1/profiles'], ['GET', '/api/v1/presets'], ['GET', '/api/v1/commands?adapter=studio-one'], ['POST', '/api/v1/press']]) {
+    assert.equal((await call(ctx.port, { method: m, path: p })).status, 401, p);
+  }
+  const { cookie } = await pairDevice(ctx);
+  const api = V1(ctx, cookie);
+  const profiles = await api('GET', '/profiles');
+  assert.equal(profiles.status, 200);
+  assert.deepEqual(profiles.json.profiles.map((p) => [p.name, p.adapter]), [['Studio One', 'studio-one']]);
+  assert.deepEqual((await api('GET', '/presets')).json.presets, [{ id: 'studio-one-default', name: 'Studio One', adapter: 'studio-one' }]);
+  const cmds = await api('GET', '/commands?adapter=studio-one');
+  assert.deepEqual(cmds.json.commands, [{ cid: 'test', adapter: 'studio-one', name: 'Test', vendor: '', format: '', available: true, needsConfirm: false }]);
+  assert.equal(cmds.headers['cache-control'], 'no-store');
+  assert.ok(!cmds.text.includes('F19'), '키는 API로 나가지 않는다');
+  for (const q of ['', '?adapter=', '?adapter=nope']) assert.equal((await api('GET', `/commands${q}`)).json.code, 'INVALID_REQUEST', q);
+  assert.deepEqual((await api('GET', '/commands?adapter=vscode')).json.commands, []);
+});
+
+test('C2a 프로파일을 만들고 배치를 저장해 누르면 키가 한 번 나가고 배치 파일에는 키가 없다', async (t) => {
+  const { ctx, api, profileId } = await bootPaired(t);
+  const saved = await api('PUT', `/profiles/${profileId}/layouts/phone`, { baseRevision: 1, layout: phoneLayout([cmdButton('a', 'test')]) });
+  assert.deepEqual(saved.json, { ok: true, revision: 2 });
+  const body = { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(1) };
+  const r = await api('POST', '/press', body);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { ok: true, state: null });
+  assert.equal(ctx.calls.length, 1);
+  assert.equal(ctx.calls[0].command, 'osascript');
+  assert.ok(ctx.calls[0].args.some((a) => a.includes('key code 80')), 'F19');
+  assert.ok(!fs.readFileSync(path.join(ctx.dataDir, 'profiles', `${profileId}.json`), 'utf8').includes('F19'));
+  // 낡은 revision·없는 버튼·잘못된 필드
+  const stale = await api('POST', '/press', { ...body, requestId: reqUuid(2), revision: 1 });
+  assert.equal(stale.status, 409);
+  assert.deepEqual([stale.json.code, stale.json.revision], ['LAYOUT_CONFLICT', 2]);
+  assert.equal((await api('POST', '/press', { ...body, requestId: reqUuid(3), buttonId: 'zz' })).json.code, 'NOT_FOUND');
+  assert.equal((await api('POST', '/press', { ...body, requestId: 'x' })).json.code, 'INVALID_REQUEST');
+  assert.equal((await api('POST', '/press', { ...body, requestId: reqUuid(4), device: 'tv' })).json.code, 'INVALID_REQUEST');
+  assert.equal(ctx.calls.length, 1);
+});
+
+test('C2a 키 파일(app/data/bindings)을 바꾸면 다시 켜지 않아도 새 키가 나간다', async (t) => {
+  const { ctx, api, profileId } = await bootPaired(t);
+  await api('PUT', `/profiles/${profileId}/layouts/phone`, { baseRevision: 1, layout: phoneLayout([cmdButton('a', 'test')]) });
+  fs.mkdirSync(path.join(ctx.dataDir, 'bindings'), { recursive: true });
+  fs.writeFileSync(path.join(ctx.dataDir, 'bindings', 'studio-one.json'), JSON.stringify({ version: 1, bindings: { test: { mac: 'Command+F18' } } }));
+  await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(1) });
+  assert.ok(ctx.calls[0].args.some((a) => a.includes('key code 79 using {command down}')), 'F18 + Command');
+  fs.writeFileSync(path.join(ctx.dataDir, 'bindings', 'studio-one.json'), '{ 깨짐');
+  const r = await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(2) });
+  assert.equal(r.status, 200, '읽을 수 없는 키 파일이면 mapping.json의 mac 키로 돌아간다');
+  assert.ok(ctx.calls[1].args.some((a) => a.includes('key code 80')));
+});
+
+test('A11 경로의 프로파일 ID가 UUID가 아니면 404이고 저장 폴더를 만들지 않는다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
+  const api = V1(ctx, cookie);
+  for (const id of ['..%2Fdevices', '%2e%2e', 'x', '11111111-1111-1111-1111-111111111111', '..']) {
+    for (const [m, suffix] of [['GET', ''], ['PATCH', ''], ['DELETE', ''], ['GET', '/export'], ['PUT', '/layouts/phone']]) {
+      const r = await api(m, `/profiles/${id}${suffix}`, m === 'GET' || m === 'DELETE' ? undefined : { name: 'x', baseRevision: 1, layout: phoneLayout([]) });
+      assert.equal(r.status, 404, `${m} ${id}${suffix}`);
+    }
+  }
+  assert.equal(fs.existsSync(path.join(ctx.dataDir, 'profiles')), false, '목록을 부르기 전에는 폴더도 없다');
+  const first = (await api('GET', '/profiles')).json.profiles[0].id;
+  assert.equal((await api('PUT', `/profiles/${first}/layouts/tv`, { baseRevision: 1, layout: phoneLayout([]) })).json.code, 'INVALID_REQUEST');
+});
+
+test('A12 같은 baseRevision으로 동시에 저장하면 하나만 성공하고 하나는 LAYOUT_CONFLICT다', async (t) => {
+  const { api, profileId } = await bootPaired(t);
+  const put = (name) => api('PUT', `/profiles/${profileId}/layouts/tablet`, { baseRevision: 1, layout: { cols: 8, rows: 4, pages: [{ id: 'p1', name, slots: [] }], folders: [] } });
+  const results = await Promise.all([put('가'), put('나')]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const conflict = results.find((r) => r.status === 409).json;
+  assert.deepEqual([conflict.code, conflict.revision], ['LAYOUT_CONFLICT', 2]);
+  const winner = results.find((r) => r.status === 200) === results[0] ? '가' : '나';
+  assert.equal((await api('GET', `/profiles/${profileId}`)).json.profile.layouts.tablet.pages[0].name, winner);
+});
+
+test('A13 같은 requestId를 동시에 두 번 보내도 키는 한 번만 나가고 응답이 같다', async (t) => {
+  const { ctx, api, profileId } = await bootPaired(t);
+  await api('PUT', `/profiles/${profileId}/layouts/phone`, { baseRevision: 1, layout: phoneLayout([cmdButton('a', 'test')]) });
+  const body = { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(7) };
+  const [a, b] = await Promise.all([api('POST', '/press', body), api('POST', '/press', body)]);
+  assert.deepEqual([a.status, a.text], [b.status, b.text]);
+  assert.equal(ctx.calls.length, 1);
+  assert.equal((await api('POST', '/press', body)).status, 200);
+  assert.equal(ctx.calls.length, 1);
+});
+
+test('A13 원 요청이 대기 중 끊겨도 재전송 연결에는 오류를 응답하고 같은 ID로 다시 시도할 수 있다', async (t) => {
+  const held = heldExec();
+  const { ctx, api, cookie, profileId } = await bootPaired(t, { execFile: held.execFile });
+  assert.equal((await api('PUT', `/profiles/${profileId}/layouts/phone`, {
+    baseRevision: 1, layout: phoneLayout([cmdButton('a', 'test')]),
+  })).status, 200);
+  const body = { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(7) };
+  const running = api('POST', '/press', { ...body, requestId: reqUuid(8) });
+  await until(() => held.callbacks.length === 1);
+
+  function bodyHandled() {
+    return new Promise((resolve) => {
+      ctx.agent.server.prependOnceListener('request', (req) => req.once('end', () => setImmediate(resolve)));
+    });
+  }
+  const firstSeen = bodyHandled();
+  const original = new AbortController();
+  const sendPress = (signal) => call(ctx.port, { method: 'POST', path: '/api/v1/press', json: body, cookie, signal });
+  const disconnected = assert.rejects(sendPress(original.signal), { code: 'ABORT_ERR' });
+  await firstSeen;
+  const duplicateSeen = bodyHandled();
+  const duplicate = sendPress(AbortSignal.timeout(2000));
+  await duplicateSeen;
+  original.abort();
+  await disconnected;
+  try {
+    const canceled = await duplicate;
+    assert.equal(canceled.status, 500);
+    assert.equal(canceled.json.code, 'INTERNAL');
+    assert.equal(held.callbacks.length, 1);
+  } finally {
+    held.callbacks[0]();
+    assert.equal((await running).status, 200);
+  }
+
+  const retry = sendPress(AbortSignal.timeout(2000));
+  await until(() => held.callbacks.length === 2);
+  held.callbacks[1]();
+  assert.equal((await retry).status, 200);
+  assert.equal(held.callbacks.length, 2, '취소된 요청은 실행하지 않고 재시도만 한 번 실행한다');
+});
+
+test('A14 기기에서 처리하는 동작은 INVALID_ACTION, 아직 지원하지 않는 PC 동작은 COMMAND_UNAVAILABLE이고 실행은 0회다', async (t) => {
+  const { ctx, api, profileId } = await bootPaired(t);
+  const slots = [
+    ['p', { type: 'page', pageId: 'p1' }], ['i', { type: 'pageIndicator' }], ['t', { type: 'timer', seconds: 5 }], ['s', { type: 'sleep' }],
+    ['w', { type: 'website', url: 'https://example.com' }], ['m', { type: 'multi', steps: [{ type: 'delay', ms: 10 }] }],
+  ].map(([id, action]) => ({ id, label: '', action }));
+  assert.equal((await api('PUT', `/profiles/${profileId}/layouts/phone`, { baseRevision: 1, layout: phoneLayout(slots) })).status, 200);
+  let n = 0;
+  const press = async (buttonId) => (await api('POST', '/press', { profileId, device: 'phone', buttonId, revision: 2, requestId: reqUuid(++n) })).json;
+  for (const id of ['p', 'i', 't', 's']) assert.equal((await press(id)).code, 'INVALID_ACTION', id);
+  for (const id of ['w', 'm']) assert.equal((await press(id)).code, 'COMMAND_UNAVAILABLE', id);
+  assert.equal(ctx.calls.length, 0);
+});
+
+test('A15 프로파일 목록·만들기·이름 변경·삭제·내보내기·가져오기와 마지막 프로파일 삭제 거절', async (t) => {
+  const { api, profileId } = await bootPaired(t);
+  assert.equal((await api('DELETE', `/profiles/${profileId}`)).json.code, 'LAST_PROFILE');
+  const made = await api('POST', '/profiles', { presetId: 'studio-one-default', name: '  둘째 ' });
+  assert.equal(made.status, 201);
+  assert.equal(made.json.profile.name, '둘째');
+  assert.equal((await api('POST', '/profiles', { presetId: 'nope', name: 'x' })).json.code, 'NOT_FOUND');
+  assert.equal((await api('POST', '/profiles', { presetId: 'studio-one-default', name: '' })).json.code, 'INVALID_REQUEST');
+  const id = made.json.profile.id;
+  assert.equal((await api('PATCH', `/profiles/${id}`, { name: '셋째' })).json.profile.name, '셋째');
+  const exported = await api('GET', `/profiles/${id}/export`);
+  assert.equal(exported.json.format, 'streamdeckstyle.profile');
+  const imported = await api('POST', '/profiles/import', exported.json);
+  assert.equal(imported.status, 201);
+  assert.notEqual(imported.json.profile.id, id);
+  assert.equal((await api('POST', '/profiles/import', { ...exported.json, version: 9 })).json.code, 'INVALID_REQUEST');
+  assert.equal((await api('DELETE', `/profiles/${id}`)).status, 200);
+  assert.equal((await api('GET', `/profiles/${id}`)).status, 404);
+  assert.equal((await api('GET', '/profiles')).json.profiles.length, 2);
+});
+
+test('C2a 손상된 layout.json은 목록이 500 STORAGE_CORRUPT이고 파일을 덮지 않으며 기존 /api/layout은 그대로다', async (t) => {
+  const ctx = await boot(t);
+  const { cookie } = await pairDevice(ctx);
+  fs.mkdirSync(ctx.dataDir, { recursive: true });
+  fs.writeFileSync(layoutFile(ctx), '{ 깨짐');
+  const r = await V1(ctx, cookie)('GET', '/profiles');
+  assert.equal(r.status, 500);
+  assert.equal(r.json.code, 'STORAGE_CORRUPT');
+  assert.equal(fs.readFileSync(layoutFile(ctx), 'utf8'), '{ 깨짐');
+  assert.equal(fs.existsSync(path.join(ctx.dataDir, 'profiles')), false);
+});
+
+test('C2a 구조가 손상된 프로파일은 목록에서 빼고 읽기·저장·누르기를 막으며 파일을 보존한다', async (t) => {
+  const { ctx, api, profileId } = await bootPaired(t);
+  const good = await api('POST', '/profiles', { presetId: 'studio-one-default', name: '정상' });
+  assert.equal(good.status, 201);
+  const file = path.join(ctx.dataDir, 'profiles', `${profileId}.json`);
+  const saved = fs.readFileSync(file, 'utf8');
+  const target = `/profiles/${profileId}`;
+  const damage = [
+    ['페이지', (l) => { l.pages = [{}]; }],
+    ['격자', (l) => { l.cols = 1; }],
+    ['폴더', (l) => { l.folders = null; }],
+    ['버튼 동작', (l) => { l.pages[0].slots = [{ id: 'a', label: '' }]; }],
+    ['리비전', (l) => { l.revision = 0; }],
+  ];
+  for (const [i, [part, corruptLayout]] of damage.entries()) {
+    const profile = JSON.parse(saved);
+    corruptLayout(profile.layouts.phone);
+    const bytes = JSON.stringify(profile);
+    fs.writeFileSync(file, bytes);
+    const listing = await api('GET', '/profiles');
+    assert.equal(listing.status, 200, part);
+    assert.deepEqual(listing.json.profiles.map((p) => p.id), [good.json.profile.id], part);
+    for (const response of [
+      await api('GET', target),
+      await api('PUT', `${target}/layouts/phone`, { baseRevision: 1, layout: phoneLayout([]) }),
+      await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 1, requestId: reqUuid(i + 1) }),
+    ]) assert.deepEqual([response.status, response.json.code], [500, 'STORAGE_CORRUPT'], part);
+    assert.equal(fs.readFileSync(file, 'utf8'), bytes, part);
+  }
+  assert.equal(ctx.calls.length, 0);
+});
+
+test('C2a 기존 DRY_RUN·/api/press 응답 모양은 그대로이고 프로파일 누르기도 DRY_RUN이면 키를 보내지 않는다', async (t) => {
+  const { ctx, api, profileId } = await bootPaired(t, { dryRun: true });
+  await api('PUT', `/profiles/${profileId}/layouts/phone`, { baseRevision: 1, layout: phoneLayout([cmdButton('a', 'test')]) });
+  assert.equal((await api('POST', '/press', { profileId, device: 'phone', buttonId: 'a', revision: 2, requestId: reqUuid(1) })).status, 200);
+  assert.equal(ctx.calls.length, 0);
+  assert.ok(ctx.logger.lines.some((l) => l.includes('[DRY_RUN]')));
 });

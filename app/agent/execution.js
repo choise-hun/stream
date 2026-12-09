@@ -61,6 +61,7 @@ function createRegistry({ loadMapping }) {
     return Array.isArray(mapping) ? mapping.filter((m) => m && typeof m === "object") : [];
   };
   return {
+    list: items,
     findByKey(key) {
       if (typeof key !== "string") return null;
       return items().find((m) => m.key === key) || null;
