@@ -4,8 +4,9 @@ const fs = require("fs");
 const path = require("path");
 
 class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, extra) {
     super(message);
+    if (extra) this.extra = extra; // 새 API 오류에 더하는 필드(revision·confirm·failedStep)
     this.name = "ApiError";
     this.status = status;
     this.code = code;
