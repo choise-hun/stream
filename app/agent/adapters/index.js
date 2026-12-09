@@ -2,6 +2,7 @@
 // 어댑터 등록부. 어댑터끼리는 서로를 모르고, 이 파일만 전부를 안다(H-ARCH-09).
 const { ApiError } = require("../http-guard");
 const { createStudioOneAdapter } = require("./studio-one");
+const { createVscodeAdapter } = require("./vscode");
 
 const ADAPTER_IDS = ["studio-one", "fl-studio", "vscode"];
 const VSCODE_PREFIX = "vscode.";
@@ -17,12 +18,12 @@ function emptyAdapter(id) {
   };
 }
 
-// deps = { studioOne: createStudioOneAdapter의 인자 }
+// deps = { studioOne: createStudioOneAdapter의 인자, vscode: createVscodeAdapter의 인자(없으면 명령 0개) }
 function createAdapters(deps) {
   const map = new Map([
     ["studio-one", createStudioOneAdapter(deps.studioOne)],
     ["fl-studio", emptyAdapter("fl-studio")], // 명령은 V1-F에서 추가한다
-    ["vscode", emptyAdapter("vscode")], // TODO(stub): C2b에서 VS Code 어댑터(Git 명령)로 바꾼다
+    ["vscode", deps.vscode ? createVscodeAdapter(deps.vscode) : emptyAdapter("vscode")],
   ]);
   const get = (id) => map.get(id) || null;
 
