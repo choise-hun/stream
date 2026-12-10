@@ -126,11 +126,11 @@ async function reconnect() {
   await guard(async () => {
     const { body } = await call("GET", "/api/v1/status");
     if (!body.paired) return goPair();
-    S.offline = false;
     await loadCommands();
+    S.offline = false; // 필요한 요청이 모두 끝난 뒤에만 끊김 상태를 푼다
     for (const [id, r] of Object.entries(S.run)) if (r.stalled) { r.stalled = false; poll(id, r); }
     render();
-  }, () => render());
+  }, () => { S.offline = true; render(); }); // 중간에 끊기면 다시 시도할 수 있게 유지
 }
 addEventListener("online", reconnect);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reconnect(); });
@@ -179,7 +179,7 @@ async function press(id, confirmToken) {
     const { status, body } = await call("POST", "/api/v1/press", req);
     if (S.run[id] !== mine) return;
     await settle(id, mine, status, body, !!confirmToken);
-  }, () => { mine.state = "fail"; mine.text = "PC 연결 끊김"; S.modal = null; goOffline(); });
+  }, () => { mine.state = "fail"; mine.text = "PC 연결 끊김"; if (S.modal?.id === id) S.modal = null; goOffline(); });
 }
 
 async function settle(id, mine, status, body, wasConfirm) {
@@ -188,17 +188,18 @@ async function settle(id, mine, status, body, wasConfirm) {
     mine.state = "ok"; mine.text = "실행됨";
     setTimeout(() => { if (S.run[id] === mine && mine.text === "실행됨") { delete S.run[id]; render(); } }, 2000);
   } else if (status === 202) {
-    if (S.modal) closeModal(false);
+    if (S.modal?.id === id) closeModal(false);
     mine.runId = body.runId; mine.text = "";
     poll(id, mine);
   } else if (body.code === "CONFIRM_REQUIRED") {
     delete S.run[id];
+    if (S.mode === "edit") return render(); // 편집 모드로 바뀐 뒤 도착한 확인 요청은 열지 않는다
     const c = body.confirm || {};
     S.modal = { id, token: c.token, title: body.error, files: c.files || [], note: wasConfirm ? "변경 내용이 바뀌었어요. 다시 확인하세요." : "", busy: false };
     if (!wasConfirm) history.pushState({ modal: 1 }, "");
     S.focus = '[data-f="close"]';
   } else {
-    if (S.modal) closeModal(false);
+    if (S.modal?.id === id) closeModal(false);
     const code = body.code;
     if (code === "NOT_PAIRED") return;
     if (code === "STEP_FAILED") fail(`${body.failedStep}단계 실패`, body.error);
@@ -348,6 +349,7 @@ root.addEventListener("click", (e) => {
   }
   if (act === "toggle") {
     S.mode = S.mode === "edit" ? "use" : "edit"; S.hint = "";
+    if (S.mode === "edit" && S.modal) closeModal(false); // 열려 있던 확인 창은 닫는다
     for (const [id, r] of Object.entries(S.run)) if (r.state !== "busy") delete S.run[id];
     return render();
   }
