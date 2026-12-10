@@ -21,7 +21,7 @@ module.exports = defineConfig({
   retries: 0,
   workers: resolveWorkers(),
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL: 'http://localhost:3000',
     headless: true,
     locale: 'ko-KR',
     timezoneId: 'Asia/Seoul',
@@ -33,9 +33,11 @@ module.exports = defineConfig({
     },
   ],
   webServer: {
-    command: 'node server.js',
-    url: 'http://127.0.0.1:3000/api/health',
-    reuseExistingServer: !process.env.CI,
+    // 정적 화면만 필요하다. API는 mock-app이 가짜로 응답한다. DRY_RUN=1이라 키는 입력되지 않는다.
+    command: 'node app/server.js',
+    env: { PORT: '3000', DRY_RUN: '1' },
+    url: 'http://localhost:3000/api/v1/status',
+    reuseExistingServer: false,
     timeout: 15000,
   },
 });

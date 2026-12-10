@@ -1,308 +1,396 @@
-// DAW Deck 웹앱
-// 버튼은 플러그인 ID(cid)로 저장합니다. 생성기를 다시 돌려 단축키가 바뀌어도 버튼 배치는 유지됩니다.
-const $ = (s) => document.querySelector(s);
+// DAW Deck 웹앱 — 틀·연결·사용 모드 (V1-D1a). 화면은 /api/v1만 쓴다(명세 V1-D1 D1-D1).
+// 버튼은 버튼 ID로만 실행한다. 키 이름·단축키 문자열은 이 화면이 모른다.
+"use strict";
+const root = document.getElementById("root");
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const NET = { net: true }; // 네트워크 오류(서버가 응답하지 못함)
+const STOP = { stop: true }; // 연결 전 상태로 넘어가 이어 처리하지 않음
+const PROFILE_KEY = "sds.profileId";
+// 기기에서 처리하는 동작(D2 전까지 이 화면에서는 실행하지 않는다, D1-D14)
+const DEVICE_ONLY = ["folder", "profile", "page", "pageIndicator", "timer", "brightness", "sleep"];
+const TYPE_NAMES = { command: "명령 실행", folder: "폴더", profile: "프로파일 전환", page: "페이지로 이동", pageIndicator: "페이지 표시기", multi: "다중 동작", multiSwitch: "다중 동작 스위치", random: "무작위 동작", timer: "타이머", brightness: "밝기", sleep: "잠자기", website: "웹사이트", hotkeySwitch: "단축키 전환" };
+const TYPE_ICONS = { command: "command", folder: "folder", page: "page", website: "link", multi: "layers", multiSwitch: "layers", random: "layers", hotkeySwitch: "command" };
 
-const VENDOR_STYLE = [
-  [/arturia/i, "Arturia", "#2f6fd6"],
-  [/fabfilter/i, "FabFilter", "#d9861c"],
-  [/soundtoys/i, "Soundtoys", "#c93a3a"],
-  [/universal audio|uad/i, "UAD", "#6a4fc9"],
-  [/cableguys/i, "Cableguys", "#17996b"],
-  [/spectrasonics/i, "Spectra", "#b23a82"],
-  [/xfer/i, "Xfer", "#14879a"],
-];
-function vendorInfo(v = "") {
-  const hit = VENDOR_STYLE.find(([re]) => re.test(v));
-  return hit ? { short: hit[1], color: hit[2] } : { short: v.split(/[ (]/)[0], color: "#4b5563" };
+const S = {
+  phase: "checking", slow: false, error: "", // checking·pair·connFail·loading·corrupt·noProfile·board
+  code: "", pairBusy: false, pairMsg: "", pairErr: false,
+  profile: null, layout: null, device: detectDevice(), cmds: new Map(), repos: null,
+  pageId: null, mode: "use", offline: false, hint: "", run: {}, modal: null, focus: "",
+};
+let slowTimer = 0;
+
+// A1 §3.4: 짧은 변 600px 미만 phone, 그 밖에 마우스·트랙패드 desktop, 아니면 tablet. 화면을 연 순간 한 번 정한다(D1-D4).
+// 창 짧은 변으로 잰다(분할 보기의 iPad는 phone 배치를 쓴다).
+function detectDevice() {
+  if (Math.min(innerWidth, innerHeight) < 600) return "phone";
+  return matchMedia("(hover: hover) and (pointer: fine)").matches ? "desktop" : "tablet";
 }
-const shortName = (n) => n
-  .replace(/^UADx\s+/, "")
-  .replace(/\bCompressor\b/, "Comp")
-  .replace(/\bChannel Strip\b/, "Ch Strip")
-  .replace(/\bPreamp and EQ\b/, "Pre/EQ")
-  .replace(/\bTape Recorder\b/, "Tape");
 
-let plugins = [];            // mapping.json
-let byCid = new Map();
-let layout = null;           // 이 기기 종류의 배치 { cols, rows, pages: [{ name, slots: [{cid,label}|null] }] }
-// 폰과 태블릿은 화면 크기가 달라 배치를 따로 저장합니다
-const DEVICE = Math.min(screen.width, screen.height) < 600 ? "phone" : "tablet";
-let pageIdx = 0;
-let editing = false;
-let editSlot = null;         // 편집 중인 칸 번호
-let moveFrom = null;         // 바꾸기 시작한 칸 번호
-
-const slotCount = () => layout.cols * layout.rows;
-const page = () => layout.pages[pageIdx];
-
-function defaultLayout() {
-  return DEVICE === "phone"
-    ? { cols: 4, rows: 6, pages: [{ name: "메인", slots: [] }] }
-    : { cols: 8, rows: 4, pages: [{ name: "메인", slots: [] }] };
+// crypto.randomUUID는 보안 컨텍스트 전용이라 http LAN에서 못 쓴다. getRandomValues는 쓸 수 있다(MDN, D1-D8).
+function uuid() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 // ---------- 서버 ----------
-async function api(path, opts) {
-  const r = await fetch(path, opts);
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
-  return r.json();
+async function call(method, path, body) {
+  let r;
+  try {
+    r = await fetch(path, { method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    throw NET;
+  }
+  const json = await r.json().catch(() => ({}));
+  if (r.status === 401 && json.code === "NOT_PAIRED") { goPair(); throw STOP; }
+  return { status: r.status, body: json };
 }
-let saveTimer;
-function saveLayout() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    api("/api/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [DEVICE]: layout }) })
-      .then(() => setStatus(true))
-      .catch(() => { setStatus(false); toast("저장 실패: 서버 연결을 확인하세요"); });
-  }, 300);
+// 화면 동작 하나를 감싼다. 연결 전 이동(STOP)은 조용히 끝내고, 네트워크 오류는 onNet으로 돌린다.
+async function guard(fn, onNet) {
+  try { return await fn(); } catch (e) {
+    if (e === STOP) return;
+    if (e === NET) { if (onNet) onNet(); return; }
+    throw e;
+  }
 }
-function setStatus(on) { $("#status").className = "status " + (on ? "on" : "off"); }
 
-let toastTimer;
-function toast(msg, ms = 1800) {
-  const t = $("#toast");
-  t.textContent = msg; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms);
+// ---------- 상태 이동 ----------
+function enter(phase, error = "") {
+  S.phase = phase; S.error = error; S.slow = false;
+  clearTimeout(slowTimer);
+  if (phase === "checking" || phase === "loading") slowTimer = setTimeout(() => { S.slow = true; render(); }, 1000);
+  render();
+}
+function goPair() { S.run = {}; S.modal = null; S.offline = false; S.pairBusy = false; S.focus = '[data-f="code"]'; enter("pair"); }
+
+async function boot() {
+  enter("checking");
+  await guard(async () => {
+    const { body } = await call("GET", "/api/v1/status");
+    if (body.paired) return loadAll();
+    goPair();
+  }, () => enter("connFail"));
+}
+
+async function loadAll(attempt = 0) {
+  enter("loading");
+  await guard(async () => {
+    const list = await call("GET", "/api/v1/profiles");
+    if (list.body.code === "STORAGE_CORRUPT") return enter("corrupt", list.body.error);
+    if (list.status !== 200) return enter("corrupt", list.body.error || "프로파일 목록을 읽지 못했어요.");
+    const profiles = list.body.profiles || [];
+    if (!profiles.length) return enter("noProfile");
+    const saved = localStorage.getItem(PROFILE_KEY);
+    const id = (profiles.find((p) => p.id === saved) || profiles[0]).id;
+    const p = await call("GET", `/api/v1/profiles/${id}`);
+    if (p.status === 404 && attempt < 2) { localStorage.removeItem(PROFILE_KEY); return loadAll(attempt + 1); }
+    if (p.status !== 200) return enter("corrupt", p.body.error || "프로파일을 읽지 못했어요.");
+    S.profile = p.body.profile;
+    S.layout = S.profile.layouts[S.device];
+    if (!S.layout) return enter("corrupt", "이 기기 종류의 배치가 없어요.");
+    localStorage.setItem(PROFILE_KEY, S.profile.id);
+    await loadCommands();
+    S.pageId = S.layout.pages[0]?.id || null; S.mode = "use"; S.run = {}; S.hint = ""; S.offline = false;
+    enter("board");
+  }, () => enter("connFail"));
+}
+
+// 명령 목록과 저장소 목록(④). 저장소 목록이 손상이면 저장소가 필요한 버튼만 "연결 안 됨"이 된다.
+async function loadCommands() {
+  const c = await call("GET", `/api/v1/commands?adapter=${encodeURIComponent(S.profile.adapter)}`);
+  S.cmds = new Map((c.body.commands || []).map((x) => [x.cid, x]));
+  S.repos = null;
+  if (S.profile.adapter === "vscode") {
+    const r = await call("GET", "/api/v1/repos");
+    S.repos = r.status === 200 ? new Map((r.body.repos || []).map((x) => [x.repoId, x.name])) : null;
+  }
+}
+// 배치를 다시 읽는다(③). 자동으로 다시 실행하지 않는다.
+async function reloadLayout() {
+  await guard(async () => {
+    const p = await call("GET", `/api/v1/profiles/${S.profile.id}`);
+    if (p.status === 404) { localStorage.removeItem(PROFILE_KEY); return loadAll(); }
+    if (p.status !== 200) return;
+    S.profile = p.body.profile; S.layout = S.profile.layouts[S.device];
+    if (!S.layout.pages.some((x) => x.id === S.pageId)) S.pageId = S.layout.pages[0]?.id || null;
+    render();
+  }, goOffline);
+}
+function goOffline() { S.offline = true; render(); }
+
+// 다시 연결(D1-D10): 끊김 중일 때만 한 번 확인한다.
+async function reconnect() {
+  if (S.phase === "connFail") return boot();
+  if (!S.offline) return;
+  await guard(async () => {
+    const { body } = await call("GET", "/api/v1/status");
+    if (!body.paired) return goPair();
+    await loadCommands();
+    S.offline = false; // 필요한 요청이 모두 끝난 뒤에만 끊김 상태를 푼다
+    for (const [id, r] of Object.entries(S.run)) if (r.stalled) { r.stalled = false; poll(id, r); }
+    render();
+  }, () => { S.offline = true; render(); }); // 중간에 끊기면 다시 시도할 수 있게 유지
+}
+addEventListener("online", reconnect);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reconnect(); });
+
+// ---------- 키 판정 ----------
+const pageOf = () => S.layout.pages.find((p) => p.id === S.pageId) || S.layout.pages[0];
+const findButton = (id) => [...S.layout.pages, ...(S.layout.folders || [])].flatMap((g) => g.slots).find((b) => b && b.id === id);
+
+function keyName(b) {
+  if (b.label) return b.label;
+  if (b.action.type === "command") return S.cmds.get(b.action.cid)?.name || b.action.cid;
+  return TYPE_NAMES[b.action.type] || b.action.type;
+}
+// 누를 수 없는 이유: { text: 키 안 짧은 문구, reason: 안내 줄 문장 } 또는 null
+function disabledInfo(b) {
+  const a = b.action;
+  if (DEVICE_ONLY.includes(a.type)) return { text: "아직 이 화면에서 쓸 수 없어요", reason: "이 동작은 아직 이 화면에서 쓸 수 없어요." };
+  if (S.offline) return { text: "PC 연결 끊김", reason: "에이전트에 연결되지 않았어요. 다시 연결하세요." };
+  if (a.type === "command") {
+    const cmd = S.cmds.get(a.cid);
+    if (!cmd || !cmd.available) return { text: "연결 안 됨", reason: "이 PC에서 지금 쓸 수 없는 명령이에요." };
+    if (S.profile.adapter === "vscode" && a.repoId && !(S.repos && S.repos.has(a.repoId))) return { text: "연결 안 됨", reason: "고른 저장소를 이 PC에서 찾을 수 없어요." };
+    if (cmd.needsRepo === true && !a.repoId) return { text: "연결 안 됨", reason: "버튼에서 저장소를 먼저 고르세요." };
+  }
+  return null;
+}
+
+// ---------- 실행 ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const FAIL_TEXT = { LAYOUT_CONFLICT: "배치를 다시 불러왔어요", NOT_FOUND: "배치를 다시 불러왔어요", COMMAND_UNAVAILABLE: "연결 안 됨", ADAPTER_MISMATCH: "연결 안 됨", ALREADY_RUNNING: "이미 실행 중", QUEUE_FULL: "잠시 뒤 다시", TARGET_NOT_FOREGROUND: "키를 보내지 않았어요", INPUT_FAILED: "입력 실패", EXECUTION_TIMEOUT: "시간 초과" };
+
+async function press(id, confirmToken) {
+  if (S.mode === "edit") return; // 편집 모드의 칸 선택은 D1b
+  const b = findButton(id);
+  if (!b) return;
+  const off = disabledInfo(b);
+  if (off) { S.hint = off.reason; return render(); }
+  if (S.run[id]?.state === "busy" && !confirmToken) return; // 같은 키 연타 방지(S-14)
+  S.hint = "";
+  const mine = (S.run[id] = { state: "busy", text: "" });
+  setTimeout(() => { if (S.run[id] === mine && mine.state === "busy" && !mine.text) { mine.text = "처리 중"; render(); } }, 1000);
+  render();
+  const req = { profileId: S.profile.id, device: S.device, buttonId: id, revision: S.layout.revision, requestId: uuid() };
+  if (confirmToken) req.confirmToken = confirmToken;
+  await guard(async () => {
+    const { status, body } = await call("POST", "/api/v1/press", req);
+    if (S.run[id] !== mine) return;
+    await settle(id, mine, status, body, !!confirmToken);
+  }, () => { mine.state = "fail"; mine.text = "PC 연결 끊김"; if (S.modal?.id === id) S.modal = null; goOffline(); });
+}
+
+async function settle(id, mine, status, body, wasConfirm) {
+  const fail = (text, hint) => { mine.state = "fail"; mine.text = text; if (hint) S.hint = hint; };
+  if (status === 200) {
+    mine.state = "ok"; mine.text = "실행됨";
+    setTimeout(() => { if (S.run[id] === mine && mine.text === "실행됨") { delete S.run[id]; render(); } }, 2000);
+  } else if (status === 202) {
+    if (S.modal?.id === id) closeModal(false);
+    mine.runId = body.runId; mine.text = "";
+    poll(id, mine);
+  } else if (body.code === "CONFIRM_REQUIRED") {
+    delete S.run[id];
+    if (S.mode === "edit") return render(); // 편집 모드로 바뀐 뒤 도착한 확인 요청은 열지 않는다
+    const c = body.confirm || {};
+    S.modal = { id, token: c.token, title: body.error, files: c.files || [], note: wasConfirm ? "변경 내용이 바뀌었어요. 다시 확인하세요." : "", busy: false };
+    if (!wasConfirm) history.pushState({ modal: 1 }, "");
+    S.focus = '[data-f="close"]';
+  } else {
+    if (S.modal?.id === id) closeModal(false);
+    const code = body.code;
+    if (code === "NOT_PAIRED") return;
+    if (code === "STEP_FAILED") fail(`${body.failedStep}단계 실패`, body.error);
+    else fail(FAIL_TEXT[code] || "실행 실패", code === "LAYOUT_CONFLICT" || code === "NOT_FOUND" ? "배치가 바뀌어 최신 배치를 불러왔어요. 다시 누르세요." : body.error);
+    if (code === "LAYOUT_CONFLICT" || code === "NOT_FOUND") reloadLayout();
+    if (code === "COMMAND_UNAVAILABLE" || code === "ADAPTER_MISMATCH") guard(async () => { await loadCommands(); render(); }, goOffline);
+  }
+  render();
+}
+
+// Git 진행(⑦): 1초마다 확인한다.
+async function poll(id, mine) {
+  while (S.run[id] === mine && !mine.stalled) {
+    await sleep(1000);
+    if (S.run[id] !== mine) return;
+    let r;
+    try { r = await call("GET", `/api/v1/runs/${mine.runId}`); } catch (e) {
+      if (e === NET) { mine.stalled = true; goOffline(); }
+      return;
+    }
+    if (r.status === 404) { mine.state = "fail"; mine.text = "결과를 확인할 수 없어요"; return render(); }
+    const run = r.body.run;
+    if (!run) return;
+    mine.text = run.message || "";
+    if (run.status === "succeeded") mine.state = "ok";
+    if (run.status === "failed") mine.state = "fail";
+    render();
+    if (run.status !== "running") return;
+  }
+}
+
+// ---------- 확인 창 ----------
+function closeModal(restore = true) {
+  const id = S.modal?.id;
+  S.modal = null;
+  if (history.state?.modal) history.back();
+  if (restore) S.focus = `[data-f="key:${id}"]`;
+  render();
+}
+addEventListener("popstate", () => { if (S.modal) { const id = S.modal.id; S.modal = null; S.focus = `[data-f="key:${id}"]`; render(); } });
+function confirmRun() {
+  const m = S.modal;
+  if (!m || m.busy) return;
+  m.busy = true; m.note = "";
+  render();
+  press(m.id, m.token);
 }
 
 // ---------- 그리기 ----------
-function goPage(i) {
-  pageIdx = (i + layout.pages.length) % layout.pages.length;
-  moveFrom = null; render();
-}
+const iconBtn = (name, label, act, extra = "") => `<button class="iconbtn" type="button" aria-label="${label}" title="${label}" data-act="${act}" data-f="${act}" ${extra}>${iconSvg(name)}</button>`;
 
-function renderPager() {
-  $("#pageName").textContent = page().name;
-  const dots = $("#dots");
-  dots.innerHTML = "";
-  layout.pages.forEach((p, i) => {
-    const b = document.createElement("button");
-    b.className = "dot" + (i === pageIdx ? " active" : "");
-    b.textContent = i + 1;
-    b.title = p.name;
-    b.onclick = () => goPage(i);
-    dots.appendChild(b);
-  });
-  dots.querySelector(".active")?.scrollIntoView({ inline: "center", block: "nearest" });
-  const single = layout.pages.length < 2;
-  $("#prevBtn").style.visibility = $("#nextBtn").style.visibility = single ? "hidden" : "visible";
+function pairView() {
+  return `<main class="center"><h2>PC에 연결</h2><p>PC에서 에이전트를 열어 콘솔에 표시된 6자리 코드를 확인하세요.</p>
+    <form data-form="pair"><label>연결 코드
+      <input id="code" data-f="code" aria-describedby="pair-message" name="code" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" minlength="6" maxlength="6" required value="${esc(S.code)}"></label>
+      <button class="primary" ${S.pairBusy ? "disabled" : ""}>연결</button></form>
+    <p id="pair-message" class="${S.pairErr ? "negative" : ""}" role="status">${esc(S.pairMsg)}</p></main>`;
 }
-
-// 키 하나의 모양 (덱과 검색 목록에서 같이 씀)
-function keyFace(el, p, label) {
-  el.style.setProperty("--c", p ? categoryColor(p.name) : "#3a3c41");
-  if (!p) el.classList.add("missing");
-  el.innerHTML = `<span class="ic">${iconSvg(p ? p.name : "")}</span><span class="label"></span>`;
-  el.querySelector(".label").textContent = label;
+function messageView(title, text, buttonLabel, act) {
+  return `<main class="center"><h2>${esc(title)}</h2><p role="status">${esc(text)}</p>${buttonLabel ? `<button class="primary" type="button" data-act="${act}" data-f="${act}">${buttonLabel}</button>` : ""}</main>`;
 }
-
-// 화면에 꽉 차는 정사각형 키 크기 계산
-function fit() {
-  const st = $("#stage");
-  const W = st.clientWidth - 28, H = st.clientHeight - 16;
-  const r = 0.16; // 간격 = 키 크기 x r
-  const { cols, rows } = layout;
-  const pad = 2 * r; // 덱 안쪽 여백(간격과 같음)
-  const k = Math.floor(Math.min(W / (cols + (cols - 1) * r + pad), H / (rows + (rows - 1) * r + pad), 150));
-  document.documentElement.style.setProperty("--k", k + "px");
-  document.documentElement.style.setProperty("--g", Math.round(k * r) + "px");
+function frame(bodyHtml, withToggle) {
+  const edit = S.mode === "edit";
+  const toggle = withToggle ? iconBtn(edit ? "panel" : "pencil", edit ? "사이드바 접기 · 사용 모드" : "사이드바 펼치기 · 편집 모드", "toggle", `aria-expanded="${edit}"`) : "";
+  return `<div class="app${edit ? " is-edit" : ""}"><header class="bar">${toggle}${!edit && S.profile && withToggle ? `<strong class="profile">${esc(S.profile.name)}</strong>` : ""}</header>${bodyHtml}</div>`;
 }
-
-function renderGrid() {
-  const grid = $("#grid");
-  grid.style.gridTemplateColumns = `repeat(${layout.cols}, var(--k))`;
-  grid.innerHTML = "";
-  for (let i = 0; i < slotCount(); i++) {
-    const slot = page().slots[i];
-    const p = slot && byCid.get(slot.cid);
-    const b = document.createElement("button");
-    b.className = "key";
-    if (!slot) b.classList.add("empty");
-    else keyFace(b, p, slot.label || (p ? shortName(p.name) : "설치 안 됨"));
-    if (moveFrom === i) b.classList.add("moving");
-    b.onclick = () => onKey(i, b);
-    grid.appendChild(b);
-  }
+function keyView(b, i) {
+  if (!b) return `<button class="key empty" type="button" disabled aria-label="${i + 1}번 빈 칸" data-align-group="keys:height"></button>`;
+  const r = S.run[b.id];
+  const edit = S.mode === "edit";
+  const off = edit ? null : disabledInfo(b);
+  const text = r ? r.text : off?.text || "";
+  const busy = r?.state === "busy";
+  const aria = off || busy ? ' aria-disabled="true"' : "";
+  const icon = TYPE_ICONS[b.action.type] || "action";
+  return `<button class="key" type="button" data-act="key" data-id="${esc(b.id)}" data-f="key:${esc(b.id)}"${aria}${r ? ` data-run="${r.state}"` : ""} data-align-group="keys:height">
+    ${iconSvg(icon)}<span class="key-copy"><strong>${esc(keyName(b))}</strong>${text ? `<span class="key-state" role="status">${esc(text)}</span>` : ""}</span></button>`;
+}
+function boardView() {
+  const page = pageOf();
+  const { cols, rows } = S.layout;
+  const edit = S.mode === "edit";
+  const cells = Array.from({ length: cols * rows }, (_, i) => keyView(page?.slots[i] || null, i)).join("");
+  const empty = !page || !page.slots.some(Boolean);
+  const hint = S.hint || (empty ? (edit ? "버튼 편집은 아직 준비 중이에요." : "사이드바를 열어 첫 동작을 넣으세요.") : "");
+  const notice = S.offline ? `<div class="notice"><span class="negative">에이전트에 연결되지 않았어요.</span><button type="button" data-act="reconnect" data-f="reconnect">다시 연결</button></div>` : "";
+  const tabs = S.layout.pages.map((p, i) => `<button type="button" title="${esc(p.name)}" aria-label="${esc(p.name)}" data-act="page" data-id="${esc(p.id)}" data-f="page:${esc(p.id)}"${p.id === page?.id ? ' aria-current="page"' : ""}>${String(i + 1).padStart(2, "0")}</button>`).join("");
+  const pages = `<nav class="pages" aria-label="페이지" data-align-group="deck:top"><button class="rail left" type="button" aria-label="이전 페이지 목록" title="이전 페이지 목록" data-act="rail-left" hidden>${iconSvg("chevL")}</button><div class="page-list">${tabs}</div><button class="rail right" type="button" aria-label="다음 페이지 목록" title="다음 페이지 목록" data-act="rail-right" hidden>${iconSvg("chevR")}</button></nav>`;
+  const palette = edit ? `<aside class="palette" aria-label="편집 사이드바" data-align-group="deck:top"><h3>동작</h3><p>버튼 편집은 아직 준비 중이에요.</p><div class="save-status" aria-live="polite"></div></aside>` : "";
+  return frame(`<div class="layout">${palette}<div class="work">${pages}<div class="surface">${notice}${hint ? `<p class="instruction" role="status">${esc(hint)}</p>` : ""}<div class="keys" style="--cols:${cols}" aria-label="버튼 격자">${cells}</div></div></div></div>`, true);
+}
+function modalView() {
+  const m = S.modal;
+  if (!m) return "";
+  const list = m.files.length ? `<ul>${m.files.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : "";
+  return `<div class="overlay"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title"><div class="dialog-head"><h3 id="dlg-title">${esc(m.title)}</h3>${iconBtn("close", "닫기", "modal-close").replace('data-f="modal-close"', 'data-f="close"')}</div>
+    ${list}${m.note ? `<p class="negative" role="status">${esc(m.note)}</p>` : ""}<div class="foot"><button class="primary" type="button" data-act="confirm-run" data-f="confirm-run" ${m.busy ? "disabled" : ""}>${m.busy ? "저장하는 중…" : "원격에 저장"}</button></div></section></div>`;
 }
 
 function render() {
-  document.body.classList.toggle("editing", editing);
-  $("#editBar").hidden = !editing;
-  $("#editBtn").classList.toggle("on", editing);
-  $("#colsInput").value = layout.cols;
-  $("#rowsInput").value = layout.rows;
-  fit();
-  renderPager();
-  renderGrid();
-}
-addEventListener("resize", () => layout && fit());
-
-// ---------- 버튼 누르기 ----------
-async function onKey(i, el) {
-  if (editing) {
-    if (moveFrom !== null) {
-      const s = page().slots;
-      [s[moveFrom], s[i]] = [s[i] || null, s[moveFrom] || null];
-      moveFrom = null; saveLayout(); render(); return;
-    }
-    return openSheet(i);
+  const active = document.activeElement;
+  const focusKey = active && root.contains(active) ? active.dataset.f : "";
+  const scroll = root.querySelector(".page-list")?.scrollLeft || 0;
+  const wait = (text) => frame(`<main class="center"><p class="wait" role="status">${S.slow ? text : ""}</p></main>`, false);
+  let html;
+  switch (S.phase) {
+    case "pair": html = pairView(); break;
+    case "connFail": html = messageView("PC에 연결하지 못했어요", "PC에 연결하지 못했어요. 에이전트가 켜져 있는지 확인하세요.", "다시 연결", "reconnect"); break;
+    case "corrupt": html = messageView("저장 파일을 읽지 못했어요", S.error, "다시 시도", "retry"); break;
+    case "noProfile": html = messageView("프로파일이 없어요", "사용할 수 있는 프로파일이 없어요. PC 에이전트의 프로파일 저장 폴더를 확인한 뒤 다시 시도하세요.", "다시 시도", "retry"); break;
+    case "board": html = boardView(); break;
+    case "loading": html = wait("배치를 불러오는 중…"); break;
+    default: html = `<main class="center"><p class="wait" role="status">${S.slow ? "PC에 연결하는 중…" : ""}</p></main>`;
   }
-  const slot = page().slots[i];
-  if (!slot) return;
-  const p = byCid.get(slot.cid);
-  if (!p) return toast("이 플러그인은 현재 매핑에 없습니다");
-  navigator.vibrate?.(8);
-  try {
-    await api("/api/press", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: p.key }) });
-    flash(el, "flash-ok"); setStatus(true);
-  } catch (e) {
-    flash(el, "flash-err"); setStatus(false); toast("실패: " + e.message);
+  root.innerHTML = `<div id="shell"${S.modal ? " inert" : ""}>${html}</div>${modalView()}`;
+  const list = root.querySelector(".page-list");
+  if (list) {
+    list.scrollLeft = scroll;
+    list.querySelector("[aria-current]")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    list.addEventListener("scroll", updateRails, { passive: true });
+    updateRails();
   }
+  const target = (S.focus && root.querySelector(S.focus)) || (focusKey ? [...root.querySelectorAll("[data-f]")].find((e) => e.dataset.f === focusKey) : null);
+  S.focus = "";
+  target?.focus({ preventScroll: true });
 }
-function flash(el, cls) { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 220); }
-
-// ---------- 편집 시트 ----------
-function openSheet(i) {
-  editSlot = i;
-  const slot = page().slots[i];
-  $("#labelInput").value = slot?.label || "";
-  $("#search").value = "";
-  renderResults();
-  $("#sheet").hidden = false;
-  if (innerWidth > 700) $("#search").focus();
+// 가로 레일: 이동할 수 있는 쪽의 원형 버튼만 보인다.
+function updateRails() {
+  const list = root.querySelector(".page-list");
+  if (!list) return;
+  const max = list.scrollWidth - list.clientWidth;
+  root.querySelector(".rail.left").hidden = list.scrollLeft <= 1;
+  root.querySelector(".rail.right").hidden = max <= 1 || list.scrollLeft >= max - 1;
 }
-function closeSheet() {
-  const slot = page().slots[editSlot];
-  if (slot) {
-    const label = $("#labelInput").value.trim();
-    if (label) slot.label = label; else delete slot.label;
-    saveLayout();
-  }
-  $("#sheet").hidden = true; editSlot = null; render();
-}
-function renderResults() {
-  const q = $("#search").value.trim().toLowerCase();
-  const cur = page().slots[editSlot]?.cid;
-  const ul = $("#results");
-  ul.innerHTML = "";
-  if (page().slots[editSlot]) {
-    const li = document.createElement("li");
-    const b = document.createElement("button");
-    b.className = "swap";
-    b.textContent = "↔ 다른 칸과 자리 바꾸기";
-    b.onclick = () => { moveFrom = editSlot; $("#sheet").hidden = true; editSlot = null; render(); toast("바꿀 칸을 누르세요"); };
-    li.appendChild(b); ul.appendChild(li);
-  }
-  let lastVendor = null;
-  plugins
-    .filter((p) => !q || (p.name + " " + p.vendor).toLowerCase().includes(q))
-    .forEach((p) => {
-      const v = vendorInfo(p.vendor).short;
-      if (v !== lastVendor) {
-        const g = document.createElement("li");
-        g.className = "group"; g.textContent = v; ul.appendChild(g); lastVendor = v;
-      }
-      const li = document.createElement("li");
-      const b = document.createElement("button");
-      if (p.cid === cur) b.className = "current";
-      const mini = document.createElement("span");
-      mini.className = "key mini";
-      keyFace(mini, p, "");
-      const nm = document.createElement("span");
-      nm.className = "nm"; nm.textContent = shortName(p.name);
-      const fmt = document.createElement("small");
-      fmt.textContent = p.format;
-      b.append(mini, nm, fmt);
-      b.onclick = () => {
-        const old = page().slots[editSlot];
-        page().slots[editSlot] = { cid: p.cid, ...(old?.label && old.cid === p.cid ? { label: old.label } : {}) };
-        $("#labelInput").value = page().slots[editSlot].label || "";
-        closeSheet();
-      };
-      li.appendChild(b); ul.appendChild(li);
-    });
-}
-
-// ---------- 회사별 자동 배치 ----------
-function autoLayout() {
-  if (!confirm("현재 페이지를 모두 지우고 회사별 페이지로 다시 배치할까요?")) return;
-  const n = slotCount();
-  const groups = new Map();
-  for (const p of plugins) {
-    const v = vendorInfo(p.vendor).short;
-    if (!groups.has(v)) groups.set(v, []);
-    groups.get(v).push(p);
-  }
-  const pages = [];
-  for (const [v, list] of groups) {
-    const chunks = Math.ceil(list.length / n);
-    for (let c = 0; c < chunks; c++) {
-      pages.push({
-        name: chunks > 1 ? `${v} ${c + 1}` : v,
-        slots: list.slice(c * n, (c + 1) * n).map((p) => ({ cid: p.cid })),
-      });
-    }
-  }
-  layout.pages = pages.length ? pages : [{ name: "메인", slots: [] }];
-  pageIdx = 0; saveLayout(); render();
-  toast(`${plugins.length}개를 ${layout.pages.length}페이지에 배치했습니다`);
-}
+addEventListener("resize", () => S.phase === "board" && updateRails());
 
 // ---------- 이벤트 ----------
-$("#editBtn").onclick = () => { editing = !editing; moveFrom = null; render(); };
-$("#sheetClose").onclick = closeSheet;
-$("#sheet").onclick = (e) => { if (e.target.id === "sheet") closeSheet(); };
-$("#search").oninput = renderResults;
-$("#clearBtn").onclick = () => { page().slots[editSlot] = null; saveLayout(); $("#sheet").hidden = true; editSlot = null; render(); };
-$("#autoBtn").onclick = autoLayout;
-$("#prevBtn").onclick = () => goPage(pageIdx - 1);
-$("#nextBtn").onclick = () => goPage(pageIdx + 1);
-$("#addPageBtn").onclick = () => {
-  const name = prompt("새 페이지 이름", `페이지 ${layout.pages.length + 1}`);
-  if (!name) return;
-  layout.pages.push({ name, slots: [] }); pageIdx = layout.pages.length - 1; saveLayout(); render();
-};
-$("#renamePageBtn").onclick = () => {
-  const name = prompt("페이지 이름", page().name);
-  if (name) { page().name = name; saveLayout(); render(); }
-};
-$("#delPageBtn").onclick = () => {
-  if (layout.pages.length === 1) return toast("마지막 페이지는 지울 수 없습니다");
-  if (!confirm(`'${page().name}' 페이지를 삭제할까요?`)) return;
-  layout.pages.splice(pageIdx, 1); pageIdx = Math.max(0, pageIdx - 1); saveLayout(); render();
-};
-for (const [id, k] of [["#colsInput", "cols"], ["#rowsInput", "rows"]]) {
-  $(id).onchange = (e) => {
-    const v = Math.min(10, Math.max(2, Number(e.target.value) || layout[k]));
-    layout[k] = v; saveLayout(); render();
-  };
+root.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === "key") return press(el.dataset.id);
+  if (act === "page") {
+    S.pageId = el.dataset.id; S.hint = "";
+    for (const [id, r] of Object.entries(S.run)) if (r.state !== "busy") delete S.run[id];
+    return render();
+  }
+  if (act === "toggle") {
+    S.mode = S.mode === "edit" ? "use" : "edit"; S.hint = "";
+    if (S.mode === "edit" && S.modal) closeModal(false); // 열려 있던 확인 창은 닫는다
+    for (const [id, r] of Object.entries(S.run)) if (r.state !== "busy") delete S.run[id];
+    return render();
+  }
+  if (act === "reconnect") return reconnect();
+  if (act === "retry") return loadAll();
+  if (act === "modal-close") return closeModal();
+  if (act === "confirm-run") return confirmRun();
+  if (act === "rail-left" || act === "rail-right") {
+    const list = root.querySelector(".page-list");
+    list.scrollBy({ left: (act === "rail-left" ? -1 : 1) * list.clientWidth * 0.8, behavior: "smooth" });
+  }
+});
+root.addEventListener("input", (e) => { if (e.target.id === "code") S.code = e.target.value; });
+root.addEventListener("submit", async (e) => {
+  if (e.target.dataset.form !== "pair") return;
+  e.preventDefault();
+  S.pairBusy = true; S.pairMsg = "연결하는 중…"; S.pairErr = false; render();
+  const fail = (text) => { S.pairBusy = false; S.pairMsg = text; S.pairErr = true; S.focus = '[data-f="code"]'; render(); };
+  await guard(async () => {
+    const { status, body } = await call("POST", "/api/v1/pair", { code: S.code, deviceName: deviceName() });
+    if (status !== 200) return fail(body.error || "연결하지 못했어요.");
+    S.code = ""; S.pairBusy = false; S.pairMsg = ""; loadAll();
+  }, () => fail("PC에 연결하지 못했어요. 에이전트가 켜져 있는지 확인하세요."));
+});
+document.addEventListener("keydown", (e) => {
+  if (!S.modal) return;
+  if (e.key === "Escape") { e.preventDefault(); return closeModal(); }
+  if (e.key !== "Tab") return; // 창 안에서만 Tab이 돈다(S-03)
+  const items = [...root.querySelectorAll(".dialog button:not(:disabled)")];
+  if (!items.length) return;
+  const i = items.indexOf(document.activeElement);
+  const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i === items.length - 1 ? 0 : i + 1);
+  e.preventDefault(); items[next].focus();
+});
+function deviceName() {
+  const ua = navigator.userAgent || "";
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/iPad/.test(ua)) return "iPad";
+  if (/Macintosh|Mac OS X/.test(ua)) return "Mac"; // iPad가 Mac으로 보일 수 있다
+  if (/Windows/.test(ua)) return "Windows";
+  return "기기";
 }
 
-// 페이지 좌우 스와이프
-let sx = null;
-$("#grid").addEventListener("touchstart", (e) => (sx = e.touches[0].clientX), { passive: true });
-$("#grid").addEventListener("touchend", (e) => {
-  if (sx === null || editing) return;
-  const dx = e.changedTouches[0].clientX - sx; sx = null;
-  if (Math.abs(dx) < 70) return;
-  goPage(pageIdx + (dx < 0 ? 1 : -1));
-});
-
-// ---------- 시작 ----------
-(async function init() {
-  try {
-    plugins = await api("/api/plugins");
-    const saved = await api("/api/layout");
-    layout = (saved?.pages ? saved : saved?.[DEVICE]) || defaultLayout();
-    setStatus(true);
-  } catch (e) {
-    setStatus(false);
-    layout = defaultLayout();
-    toast("서버에 연결할 수 없습니다", 4000);
-  }
-  byCid = new Map(plugins.map((p) => [p.cid, p]));
-  render();
-  if (!layout.pages.some((p) => p.slots.some(Boolean)) && plugins.length) {
-    toast("편집 › 회사별 자동 배치로 한 번에 채울 수 있어요", 4000);
-  }
-})();
+boot();
