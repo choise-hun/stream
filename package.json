@@ -1,0 +1,14 @@
+{
+  "name": "streamdeckstyle",
+  "private": true,
+  "version": "0.1.0",
+  "description": "DAW Deck — 개인용 버튼판 컨트롤러(PC 에이전트 + 기기 웹앱)",
+  "scripts": {
+    "start": "node app/server.js",
+    "test": "node --test test/*.test.js",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.51.1"
+  }
+}

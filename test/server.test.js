@@ -703,15 +703,21 @@ test('URL 해석 실패는 400이고 다음 정상 요청을 처리한다', asyn
   assert.equal((await call(ctx.port, { path: '/api/v1/status' })).status, 200);
 });
 
-test('연결 화면은 연결 전에도 열리고 연결 코드 입력 요소만 둔다', async (t) => {
-  const real = path.join(__dirname, '../app/public/pair.html');
+test('연결 화면은 본 화면(/)에 합쳐져 연결 전에도 열리고 pair.html은 없다', async (t) => {
   const ctx = await boot(t);
-  fs.copyFileSync(real, path.join(ctx.publicDir, 'pair.html'));
-  const r = await call(ctx.port, { path: '/pair.html' });
+  fs.copyFileSync(path.join(__dirname, '../app/public/index.html'), path.join(ctx.publicDir, 'index.html'));
+  const r = await call(ctx.port, { path: '/' });
   assert.equal(r.status, 200);
-  assert.match(r.text, /PC에 연결/);
-  assert.match(r.text, /role="status"/);
-  assert.match(r.text, /PC에 연결하지 못했어요\. 에이전트가 켜져 있는지 확인하세요\./);
+  assert.match(r.text, /id="root"/);
+  assert.equal((await call(ctx.port, { path: '/pair.html' })).status, 404);
+  assert.ok(!fs.existsSync(path.join(__dirname, '../app/public/pair.html')));
+});
+
+test('콘솔 안내 주소는 /로 끝나고 pair.html을 가리키지 않는다', async (t) => {
+  const ctx = await boot(t);
+  const { addresses } = ctx.agent.describe(ctx.port);
+  assert.ok(addresses.length >= 1);
+  for (const a of addresses) assert.match(a, new RegExp(':' + ctx.port + '/$'));
 });
 
 // ---------- V1-C2a: 프로파일·명령·누르기 (명세 §6, §10 A11~A15) ----------

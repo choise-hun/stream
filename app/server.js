@@ -310,7 +310,7 @@ function createAgent(options = {}) {
 
   function describe(port) {
     const { ips, mdns } = hostNames();
-    return { addresses: [`http://${mdns}:${port}/pair.html`, ...ips.map((ip) => `http://${ip}:${port}/pair.html`)] };
+    return { addresses: [`http://${mdns}:${port}/`, ...ips.map((ip) => `http://${ip}:${port}/`)] };
   }
 
   return { server, issueStartupCode, describe, pairing, mappingPath, loadMapping };
