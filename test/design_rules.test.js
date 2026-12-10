@@ -9,7 +9,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const CSS_ROOT = path.join(ROOT, 'app', 'public');
-const LEGACY_STYLE = 'app/public/style.css';
+const STYLE = 'app/public/style.css';
 const ROOT_RULE = /(?:^|\n):root\s*\{([^{}]*)\}/;
 
 function walkCss(dir, out = []) {
@@ -34,14 +34,9 @@ const ALLOWED_RADIUS = new Set([
   'var(--radius-pill)', 'var(--radius-block)', 'var(--radius-card)', 'var(--radius-card, 0)',
 ]);
 
-// V1-A2 디자인 확정 전까지 기존 화면의 선언만 한정해 허용한다.
-const LEGACY_RADII = [
-  '10px', '9px', '8px', 'calc(var(--g) * 1.8)', 'calc(var(--k) * .2)', 'inherit',
-  '14px', '20px 20px 0 0', '2px', '10px', '10px', '12px',
-];
-const LEGACY_FONT_SIZES = ['max(9px, calc(var(--k) * .115))', 'calc(var(--k) * .32)', '22px'];
-const KNOWN_RAW_COLORS = { [LEGACY_STYLE]: 28 };
-const KNOWN_PURE_WHITE = { [LEGACY_STYLE]: 2 };
+// V1-D1a가 화면을 redo 토큰으로 바꿔 기존(레거시) 곡률·글자·색 허용 표를 모두 지웠다.
+const KNOWN_RAW_COLORS = {};
+const KNOWN_PURE_WHITE = {};
 
 function consumeLegacy(remaining, value) {
   const index = remaining.indexOf(value);
@@ -57,11 +52,11 @@ function countRawColors(src) {
 }
 
 test('DR-1: 검사 대상 CSS가 실제로 수집된다', () => {
-  const style = cssFiles.find((f) => f.rel === LEGACY_STYLE);
-  assert.ok(style, LEGACY_STYLE + '가 검사 대상에 없음');
+  const style = cssFiles.find((f) => f.rel === STYLE);
+  assert.ok(style, STYLE + '가 검사 대상에 없음');
   const tokens = style.src.match(ROOT_RULE)?.[1];
-  assert.ok(tokens, LEGACY_STYLE + '의 :root 토큰이 없음');
-  for (const name of ['bg', 'panel', 'panel-2', 'line', 'text', 'muted', 'accent', 'ok', 'err', 'k', 'g']) {
+  assert.ok(tokens, STYLE + '의 :root 토큰이 없음');
+  for (const name of ['bg', 'surface', 'surface2', 'line', 'ink', 'muted', 'accent', 'fill1', 'good', 'bad', 'radius-block', 'radius-card']) {
     assert.match(tokens, new RegExp(`--${name}\\s*:`));
   }
 });
@@ -69,7 +64,7 @@ test('DR-1: 검사 대상 CSS가 실제로 수집된다', () => {
 test('DR-2: 허용 곡률과 기존 선언만 쓴다', () => {
   const bad = [];
   for (const { rel, src } of cssFiles) {
-    const remaining = rel === LEGACY_STYLE ? [...LEGACY_RADII] : [];
+    const remaining = [];
     for (const m of src.matchAll(/border(?:-[a-z]+){0,2}-radius\s*:\s*([^;!}]+)/gi)) {
       const val = m[1].trim();
       if (!ALLOWED_RADIUS.has(val) && !consumeLegacy(remaining, val)) bad.push(rel + ' → ' + m[0].trim());
@@ -90,7 +85,7 @@ test('DR-4: 토큰 밖에서 hex·rgb()·hsl() 사용이 늘어나지 않는다'
   const over = [];
   const stale = [];
   for (const { rel, src } of cssFiles) {
-    const n = countRawColors(rel === LEGACY_STYLE ? src.replace(ROOT_RULE, '') : src);
+    const n = countRawColors(src.replace(ROOT_RULE, '')); // :root의 토큰 정의는 "토큰 밖"이 아니다
     const allowed = KNOWN_RAW_COLORS[rel] || 0;
     if (n > allowed) over.push(rel + ' → ' + n + '개 (허용 ' + allowed + ')');
     if (n < allowed) stale.push(rel + ' → 실제 ' + n + '개, 표는 ' + allowed);
@@ -110,7 +105,7 @@ const FONT_STEPS = new Set([
 const SMALL_TEXT = new Set(['6px', '8px', '9px', '10px', '11px']);
 // 11px 이하는 다이어그램·썸네일·요일 칸처럼 공간이 정해진 표기에만 쓴다.
 // 본문용으로 이 표에 파일을 추가하거나 숫자를 올리지 않는다.
-const KNOWN_SMALL_TEXT = { [LEGACY_STYLE]: 2 };
+const KNOWN_SMALL_TEXT = {};
 
 test('DR-6: 글자 크기는 단계 값만 쓰고 11px 이하는 허용 표의 파일에만 있다', () => {
   const offStep = [];
@@ -118,7 +113,7 @@ test('DR-6: 글자 크기는 단계 값만 쓰고 11px 이하는 허용 표의 �
   const over = [];
   const stale = [];
   for (const { rel, src } of cssFiles) {
-    const remaining = rel === LEGACY_STYLE ? [...LEGACY_FONT_SIZES] : [];
+    const remaining = [];
     let small = 0;
     for (const m of src.matchAll(/(?:^|[\s;{])font-size\s*:\s*([^;}]+)/g)) {
       const val = m[1].replace(/!important/i, '').trim().replace(/\s+/g, ' ');
@@ -126,12 +121,7 @@ test('DR-6: 글자 크기는 단계 값만 쓰고 11px 이하는 허용 표의 �
       else if (!FONT_STEPS.has(val) && !consumeLegacy(remaining, val)) offStep.push(rel + ' → font-size: ' + val);
     }
     assert.deepEqual(remaining, [], '제거된 기존 글자 크기를 LEGACY_FONT_SIZES에서 뺀다');
-    let legacyBodyFont = rel === LEGACY_STYLE;
     for (const m of src.matchAll(/(?:^|[\s;{])font\s*:\s*([^;}]+)/g)) {
-      if (legacyBodyFont && m[1].trim().startsWith('14px/1.3 -apple-system,')) {
-        legacyBodyFont = false;
-        continue;
-      }
       if (/\d(?:px|rem|em|pt|%)/.test(m[1])) shorthand.push(rel + ' → font: ' + m[1].trim());
     }
     const allowed = KNOWN_SMALL_TEXT[rel] || 0;
