@@ -29,6 +29,7 @@
   .cand.recommended { border-color:var(--fill1); }
   .cand.chosen { border-color:var(--ink); }
   .badge { display:inline-block; font-size:12px; font-weight:700; padding:1px 7px; border-radius:var(--r-block); background:var(--fill1); color:var(--surface); margin-left:6px; }
+  .badge.adopted { background:var(--ink); color:var(--surface); }
   .cand p, .cand li { font-size:13px; margin:6px 0; } .cand ul { padding-left:18px; margin:4px 0; }
   .lbl { font-weight:700; font-size:12px; color:var(--muted); margin-top:10px; display:block; }
 
@@ -95,8 +96,8 @@
 <main>
 
 <!-- ===== 정할 것 1: 프로파일 ⋯ 위치와 항목·순서 ===== -->
-<section class="element" id="el-menu" data-chosen="A">
-  <h2>정할 것 1. 프로파일 <code>⋯</code> 버튼 위치와 메뉴 항목·순서는? <span class="status">결정 대기</span></h2>
+<section class="element" id="el-menu" data-chosen="C">
+  <h2>정할 것 1. 프로파일 메뉴 위치와 항목·순서는? <span class="status">확정 (C 변형)</span></h2>
   <div class="flow"><b>정해진 것.</b> 편집 모드 헤더에 프로파일 선택·기기 선택·설정(⚙)이 한 줄로 있다(V1-D1b). 프로파일 불러오기·내보내기·이름 변경·삭제는 머리의 프로파일 <code>⋯</code>에 둔다(화면계약 §3, S-09).</div>
   <div class="pick">다시 보기: <select data-for="el-menu">
     <option value="A">후보 A — 프로파일 선택 바로 옆 ⋯ + 2그룹 5항목 (추천)</option>
@@ -168,8 +169,8 @@
       <p>헤더 우측 정렬이 단정함 / <code>⋯</code>가 기기·설정 옆이라 프로파일 전용인지 덜 명확하고, 불러오기까지 1단계 더 걸림.</p>
     </article>
 
-    <article class="cand" data-id="C">
-      <h3>후보 C — 프로파일 선택과 관리 ⋯ 통합</h3>
+    <article class="cand chosen" data-id="C">
+      <h3>후보 C — 프로파일 선택과 관리 통합 (변형 채택) <span class="badge adopted">채택</span></h3>
       <div class="frame">
         <div class="mbar">
           <button class="micon" type="button">◧</button>
@@ -181,11 +182,9 @@
                 <button type="button" class="active-item" data-pick-msg="m1c-msg" data-msg="현재: Studio One">✓ Studio One</button>
                 <button type="button" data-pick-msg="m1c-msg" data-msg="→ VS Code로 전환">VS Code</button>
                 <div class="sep"></div>
-                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 만들기 모달">새 프로파일 만들기</button>
-                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 불러오기 모달">프로파일 불러오기</button>
-                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 내보내기">프로파일 내보내기</button>
-                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 이름 변경">프로파일 이름 변경</button>
-                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 삭제 확인">프로파일 삭제</button>
+                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 새 프로파일 만들기 모달">새 프로파일 만들기</button>
+                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 프로파일 수정 모달(이름 변경·삭제)">프로파일 수정</button>
+                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 불러오기/내보내기 통합 모달">불러오기/내보내기</button>
               </div>
             </div>
             <select class="msel" style="max-width:96px"><option>데스크탑</option></select>
@@ -197,16 +196,14 @@
           <div class="mgrid"><div class="mkey">Pro-Q 3</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div></div>
         </div>
       </div>
-      <p>별도 <code>⋯</code> 버튼 없이 프로파일 이름 버튼을 열면 전환 목록과 관리 5항목이 함께 나옵니다.</p>
-      <span class="lbl">얻는 것 / 포기하는 것</span>
-      <p>헤더 아이콘 1개 절약 / 프로파일이 많아지면 관리 항목이 아래로 밀리고, 기존 D1b <code>&lt;select data-change="profile"&gt;</code>과 E2E 셀렉터를 깨뜨림.</p>
+      <p><b>사용자 확정(2026-12-11):</b> 별도 <code>⋯</code> 버튼 없이 프로파일 이름 버튼에 전환 목록과 관리 3항목(<b>새 프로파일 만들기 → 프로파일 수정 → 불러오기/내보내기</b>)을 통합합니다.</p>
     </article>
   </div>
 </section>
 
 <!-- ===== 정할 것 2: 새 프로파일 만들기 / 불러오기 흐름 ===== -->
-<section class="element" id="el-create" data-chosen="A">
-  <h2>정할 것 2. 새 프로파일 만들기 / 파일 불러오기 흐름은? <span class="status">결정 대기</span></h2>
+<section class="element" id="el-create" data-chosen="B">
+  <h2>정할 것 2. 불러오기 / 내보내기 흐름은? <span class="status">확정 (B 변형)</span></h2>
   <div class="flow"><b>정해진 것.</b> 프리셋은 <code>GET /api/v1/presets</code>(Studio One · VS Code), 불러오기는 <code>POST /api/v1/profiles/import</code>(최대 2MB, JSON). 성공하면 새 프로파일로 즉시 전환한다.</div>
   <div class="pick">다시 보기: <select data-for="el-create">
     <option value="A">후보 A — 각각 전용 모달 (만들기 / 불러오기+미리보기) (추천)</option>
@@ -248,32 +245,30 @@
       <p><b>추천 이유:</b> 파일 선택 후 오류(2MB 초과·잘못된 JSON)를 보여 줄 자리가 확실하고, 사본 이름을 미리 바꿀 수 있습니다.</p>
     </article>
 
-    <article class="cand" data-id="B">
-      <h3>후보 B — 통합 모달 1개 + 상단 탭</h3>
+    <article class="cand chosen" data-id="B">
+      <h3>후보 B — 불러오기/내보내기 통합 모달 + 상단 탭 <span class="badge adopted">채택</span></h3>
       <div class="frame" style="min-height:330px">
-        <div class="mbar"><span>프로파일 추가 모달</span></div>
+        <div class="mbar"><span>불러오기/내보내기 모달</span></div>
         <div class="moverlay" style="top:40px">
           <div class="mdlg">
-            <div class="mdlg-head"><span>프로파일 추가</span><button class="micon" type="button">✕</button></div>
+            <div class="mdlg-head"><span>불러오기/내보내기</span><button class="micon" type="button">✕</button></div>
             <div class="mtabs">
-              <button type="button" aria-pressed="true" data-tab-b="preset">프리셋</button>
-              <button type="button" aria-pressed="false" data-tab-b="file">파일 불러오기</button>
+              <button type="button" aria-pressed="true" data-tab-b="preset">불러오기</button>
+              <button type="button" aria-pressed="false" data-tab-b="file">내보내기</button>
             </div>
             <div id="b-preset">
-              <div class="plist"><button class="pitem" type="button" aria-checked="true">Studio One<small>빈 메인 페이지</small></button><button class="pitem" type="button" aria-checked="false">VS Code<small>Git 버튼 2개</small></button></div>
-              <label class="mlabel" style="margin-top:6px">프로파일 이름<input class="minput" value="Studio One"></label>
+              <button class="mbtn" type="button" style="width:100%">JSON 파일 고르기</button>
+              <p class="mnote" style="margin-top:6px">선택한 파일의 프로그램·페이지 수를 미리 보고 이름을 수정한 뒤 불러옵니다.</p>
+              <div class="mfoot" style="margin-top:8px"><button class="mbtn pri" type="button">불러오기</button></div>
             </div>
             <div id="b-file" class="hide">
-              <button class="mbtn" type="button">JSON 파일 고르기</button>
-              <p class="mnote" style="margin-top:6px">선택한 파일의 이름과 배치를 미리 봅니다.</p>
+              <div class="mmeta">Studio One · 폰 2페이지 · 태블릿 1페이지 · 데스크탑 1페이지</div>
+              <div class="mfoot" style="margin-top:8px"><button class="mbtn pri" type="button">JSON 파일로 내보내기</button></div>
             </div>
-            <div class="mfoot"><button class="mbtn pri" type="button">추가</button></div>
           </div>
         </div>
       </div>
-      <p>하나의 "프로파일 추가" 모달 안에서 상단 탭으로 프리셋과 파일 불러오기를 전환합니다.</p>
-      <span class="lbl">얻는 것 / 포기하는 것</span>
-      <p>메뉴 항목 1개 감소 / 불러오기 직행이 탭 전환 1회 추가되어 3회로 늘어남.</p>
+      <p><b>사용자 확정(2026-12-11):</b> 불러오기와 내보내기를 하나의 <b>불러오기/내보내기</b> 탭 모달로 통합합니다. 새 프로파일 만들기는 별도 모달로 엽니다.</p>
     </article>
 
     <article class="cand" data-id="C">
@@ -293,8 +288,8 @@
 </section>
 
 <!-- ===== 정할 것 3: 프로파일 삭제 확인 ===== -->
-<section class="element" id="el-delete" data-chosen="A">
-  <h2>정할 것 3. 프로파일 삭제 확인은 어떻게 받을까? <span class="status">결정 대기</span></h2>
+<section class="element" id="el-delete" data-chosen="B">
+  <h2>정할 것 3. 프로파일 삭제 확인은 어떻게 받을까? <span class="status">확정 (B)</span></h2>
   <div class="flow"><b>정해진 것.</b> 삭제는 <code>DELETE /api/v1/profiles/{id}</code>로 파일을 즉시 지운다(되돌리기 불가). 마지막 프로파일은 <code>409 LAST_PROFILE</code>로 막힌다. 기존 페이지·폴더 삭제는 영향 요약 확인 모달을 쓴다.</div>
   <div class="pick">다시 보기: <select data-for="el-delete">
     <option value="A">후보 A — 영향 요약 확인 모달 (페이지·폴더 삭제와 동일) (추천)</option>
@@ -320,8 +315,8 @@
       <p><b>추천 이유:</b> 개인용 로컬 도구이고 내보내기로 백업할 수 있어, 이름 재입력보다 기존 삭제 모달과 같은 1회 확인이 자연스럽습니다.</p>
     </article>
 
-    <article class="cand" data-id="B">
-      <h3>후보 B — 이름 재입력 확인 모달</h3>
+    <article class="cand chosen" data-id="B">
+      <h3>후보 B — 이름 재입력 확인 모달 <span class="badge adopted">채택</span></h3>
       <div class="frame" style="min-height:260px">
         <div class="moverlay">
           <div class="mdlg">
@@ -371,13 +366,13 @@
   <h2>명세 요약 (V1-D3_명세.md)</h2>
   <div class="wide">
     <table>
-      <thead><tr><th>질문</th><th>추천안</th><th>핵심 근거</th></tr></thead>
+      <thead><tr><th>질문</th><th>확정 (2026-12-11)</th><th>핵심 내용</th></tr></thead>
       <tbody>
-        <tr><td><b>Q1</b> 프로파일 <code>⋯</code> 위치·순서</td><td>후보 A (프로파일 선택 옆 <code>⋯</code> + 2그룹 5항목)</td><td>대상 명확, 기존 <code>&lt;select&gt;</code> 유지, S-09</td></tr>
-        <tr><td><b>Q2</b> 만들기 / 불러오기 흐름</td><td>후보 A (각각 전용 모달 + 불러오기 미리보기)</td><td>2MB·형식 오류 즉시 표시, 이름 수정 가능, iOS 호환</td></tr>
-        <tr><td><b>Q3</b> 삭제 확인 방식</td><td>후보 A (영향 요약 확인 모달)</td><td>기존 페이지·폴더 삭제와 일관, S-03·S-13</td></tr>
-        <tr><td><b>Q4</b> 구현 담당 배정</td><td><code>[시니어]</code> 직접 구현 (대안: 주니어 Gemini)</td><td><code>editHeader</code> 390px 배치, <code>S.menu</code> 분리, <code>flushNow</code>/경합</td></tr>
-        <tr><td><b>Q5</b> <code>app/public/profiles.js</code> 분리</td><td>추가 (<code>index.html</code> 1줄)</td><td><code>edit.js</code> 700줄 초과 방지</td></tr>
+        <tr><td><b>Q1</b> 프로파일 메뉴 위치·순서</td><td><b>후보 C 변형 채택</b></td><td>프로파일 선택 버튼 통합. 하단: <code>새 프로파일 만들기</code> → <code>프로파일 수정</code>(이름 변경+삭제) → <code>불러오기/내보내기</code></td></tr>
+        <tr><td><b>Q2</b> 불러오기/내보내기 흐름</td><td><b>후보 B 변형 채택</b></td><td><code>불러오기/내보내기</code> 상단 탭 통합 모달 1개(새 프로파일 만들기는 별도 모달)</td></tr>
+        <tr><td><b>Q3</b> 삭제 확인 방식</td><td><b>후보 B 채택</b></td><td>프로파일 이름 재입력 확인 모달(<code>프로파일 수정</code>에서 겹친 창으로 열림)</td></tr>
+        <tr><td><b>Q4</b> 구현 담당 배정</td><td><b><code>[시니어]</code> 직접 구현</b></td><td><code>&lt;select&gt;</code> → 통합 메뉴 교체, <code>edit.spec.js</code> 3곳 갱신, <code>S.menu</code> 분리·경합 방어</td></tr>
+        <tr><td><b>Q5</b> <code>app/public/profiles.js</code> 분리</td><td><b>추가</b> (<code>index.html</code> 1줄)</td><td><code>edit.js</code> 700줄 초과 방지</td></tr>
       </tbody>
     </table>
   </div>
