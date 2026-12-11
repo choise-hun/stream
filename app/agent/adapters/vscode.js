@@ -104,8 +104,8 @@ function createVscodeAdapter({ git, loadRepos, configDir, bashPath, exists = () 
   // ---------- 명령 목록 ----------
   function commands() {
     return [
-      { cid: SYNC, adapter: "vscode", name: "원격 기준으로 최신화", vendor: "", format: "", available: configReady() && bashReady() && safeRepos().length > 0, needsConfirm: false },
-      { cid: SAVE, adapter: "vscode", name: "config 변경 원격 저장", vendor: "", format: "", available: configReady(), needsConfirm: true },
+      { cid: SYNC, adapter: "vscode", name: "원격 기준으로 최신화", vendor: "", format: "", available: configReady() && bashReady() && safeRepos().length > 0, needsConfirm: false, needsRepo: true },
+      { cid: SAVE, adapter: "vscode", name: "config 변경 원격 저장", vendor: "", format: "", available: configReady(), needsConfirm: true, needsRepo: false },
     ];
   }
 
