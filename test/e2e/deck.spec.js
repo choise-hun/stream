@@ -87,11 +87,11 @@ test('AC4 401 NOT_PAIRED는 연결 전 화면으로 간다', async ({ page }) =>
 test('AC4 사용할 수 없는 키는 요청 없이 이유를 보인다', async ({ page }) => {
   const d = await open(page, {});
   await expect(key(page, 'b3').locator('.key-state')).toHaveText('연결 안 됨'); // available:false
-  await expect(key(page, 'b5').locator('.key-state')).toHaveText('아직 이 화면에서 쓸 수 없어요'); // 기기 동작
+  await expect(key(page, 'b5').locator('.key-state')).toHaveText('01:00'); // 기기 동작(타이머)은 오프라인·서버 없이 쓴다(V1-D2)
   await key(page, 'b3').click({ force: true });
   await expect(page.locator('.instruction')).toHaveText('이 PC에서 지금 쓸 수 없는 명령이에요.');
   await key(page, 'b5').click({ force: true });
-  expect(presses(d)).toHaveLength(0);
+  expect(presses(d)).toHaveLength(0); // 타이머는 서버로 보내지 않는다
 });
 
 const gitProfile = () => {
