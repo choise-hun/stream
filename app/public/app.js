@@ -113,6 +113,7 @@ async function fetchCommands(profile) {
 async function loadCommands() { Object.assign(S, await fetchCommands(S.profile)); }
 // 배치를 다시 읽는다(③). 자동으로 다시 실행하지 않는다.
 async function reloadLayout() {
+  if (S.mode === "edit" || S.save.dirty) return; // 편집 중에는 저장되지 않은 편집을 덮지 않는다(충돌은 저장 경로가 처리)
   await guard(async () => {
     const p = await call("GET", `/api/v1/profiles/${S.profile.id}`);
     if (p.status === 404) { localStorage.removeItem(PROFILE_KEY); return loadAll(); }
