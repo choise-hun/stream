@@ -161,3 +161,23 @@ h4 { margin: 0; font-family: var(--font-display); font-size: 14px; font-weight: 
   .palette { padding: 9px 7px; }
   .pages { padding: 4px 6px; }
 }
+
+/* 프로파일 통합 메뉴·창 (V1-D3): 기존 토큰만 쓴다 */
+.profile-ctl { position: relative; display: flex; flex: 0 1 200px; min-width: 0; }
+.bar .profile-ctl .hsel { flex: 1 1 auto; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; }
+.profile-trigger-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-trigger .caret { flex: none; color: var(--muted); }
+.profile-menu { left: 0; right: auto; min-width: 220px; max-width: min(300px, calc(100vw - 24px)); }
+.menu-profiles { display: grid; max-height: 40vh; overflow-y: auto; }
+.menu-profiles button { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.menu .check { flex: none; width: 1em; }
+.menu [aria-checked="true"] { font-weight: 700; background: var(--select-bg); }
+.menu-sep { height: 1px; margin: 4px 0; background: var(--line); }
+.preset-list { display: grid; gap: 4px; }
+.preset-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; border-color: transparent; background: transparent; }
+.preset-item:hover { background: var(--surface2); }
+.preset-item[aria-checked="true"] { background: var(--select-bg); font-weight: 700; }
+.import-meta { display: grid; gap: 2px; color: var(--muted); font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
+.dialog form { display: grid; gap: 12px; }
+.danger-zone { padding-top: 12px; border-top: 1px solid var(--line); }
+.dialog form[data-form^="p"] label { display: grid; gap: 4px; }

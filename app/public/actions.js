@@ -337,8 +337,8 @@ document.addEventListener("keydown", (e) => {
 function folderBar(edit) {
   const f = activeGroup();
   const items = [["folder-rename", "폴더 이름 변경"], ["folder-delete", "폴더 삭제"]];
-  const menu = S.menu ? `<div class="menu" role="menu">${items.map(([a, t]) => `<button type="button" role="menuitem" data-act="${a}">${t}</button>`).join("")}</div>` : "";
-  const tools = edit ? `<div class="page-tools">${iconBtn("more", "폴더 메뉴", "menu-btn", `aria-haspopup="menu" aria-expanded="${S.menu}"`)}${menu}</div>` : "";
+  const menu = S.menu === "page" ? `<div class="menu" role="menu">${items.map(([a, t]) => `<button type="button" role="menuitem" data-act="${a}">${t}</button>`).join("")}</div>` : "";
+  const tools = edit ? `<div class="page-tools">${iconBtn("more", "폴더 메뉴", "menu-btn", `aria-haspopup="menu" aria-expanded="${S.menu === "page"}"`)}${menu}</div>` : "";
   return `<nav class="pages folder-bar" aria-label="폴더"${edit ? ' data-align-group="deck:top"' : ""}>${iconBtn("chevL", "페이지로 돌아가기", "folder-back")}<strong class="folder-title">${esc(f.name)}</strong>${tools}</nav>`;
 }
 function enterFolder(id, ret) {
@@ -352,7 +352,7 @@ function leaveFolder() {
 function openFolderDialog(kind, back) {
   const f = folderList().find((x) => x.id === (S.folderId || selectedButton()?.action.folderId));
   if (!f) return;
-  S.menu = false;
+  S.menu = "";
   if (kind === "frename") { openModal({ kind, back, folderId: f.id, value: f.name, err: "" }); S.focus = '[data-f="name"]'; }
   else { openModal({ kind, back, folderId: f.id, count: f.slots.filter(Boolean).length, refs: folderRefs(f.id) }); S.focus = '[data-f="close"]'; }
   render();
