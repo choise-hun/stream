@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="명세" content="V1-D2_명세.md">
+<title>streamdeckstyle · V1-D2 시안 — 동작 13종·복합 편집·폴더 바</title>
+<style>
+  :root {
+    --bg:#ECEEF0; --surface:#F1F4F7; --cream:#EDF0F3; --surface2:#DCE0E5; --surface3:#C7CCD3;
+    --fill1:#E64D01; --fill2:#7F93A8; --fill3:#8BA1A8;
+    --ink:#1D1D1F; --muted:#61656C; --good:#2F6B3A; --bad:#B3261E;
+    --scrim:rgba(29,29,31,.44); --select-bg:color-mix(in srgb,var(--fill2) 12%,transparent);
+    --r-block:3px; --r-pill:9999px;
+    --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Noto Sans KR",system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; font-size:14px; line-height:1.5; }
+  header.page, main { max-width:1280px; margin:0 auto; padding:0 16px 48px; }
+  header.page { padding-top:20px; padding-bottom:0; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 4px; } h3 { font-size:15px; margin:0 0 8px; }
+  .how, .flow { background:var(--cream); border:1px solid var(--surface3); border-radius:var(--r-block); padding:12px 16px; margin:10px 0 0; font-size:13px; }
+  section.element { margin-top:32px; }
+  .status { display:inline-block; font-size:12px; padding:2px 8px; border-radius:var(--r-block); background:var(--surface2); margin-left:6px; font-weight:400; }
+  .pick { margin:8px 0 0; font-size:13px; }
+  .pick select { font:inherit; padding:4px 8px; border-radius:var(--r-block); border:1px solid var(--surface3); background:var(--surface); }
+  .cands { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; margin-top:12px; }
+  .cand { background:var(--surface); border-radius:var(--r-block); padding:14px; border:2px solid var(--surface3); }
+  .cand.recommended { border-color:var(--fill1); }
+  .cand.chosen { border-color:var(--ink); }
+  .badge { display:inline-block; font-size:12px; font-weight:700; padding:1px 7px; border-radius:var(--r-block); background:var(--fill1); color:var(--surface); margin-left:6px; }
+  .badge.adopted { background:var(--ink); color:var(--surface); }
+  .cand p, .cand li { font-size:13px; margin:6px 0; } .cand ul { padding-left:18px; margin:4px 0; }
+  .lbl { font-weight:700; font-size:12px; color:var(--muted); margin-top:10px; display:block; }
+
+  /* 미니 앱 프레임 */
+  .frame { border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--bg); overflow:hidden; margin-bottom:10px; font-size:12px; position:relative; min-height:280px; }
+  .mbar { display:flex; align-items:center; justify-content:space-between; padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--surface3); font-weight:700; }
+  .mlayout { display:grid; grid-template-columns:138px minmax(0,1fr); min-height:246px; }
+  .mpal { background:var(--surface); border-right:1px solid var(--surface3); padding:8px; display:grid; gap:6px; align-content:start; }
+  .mwork { display:grid; grid-template-rows:auto 1fr; min-width:0; }
+  .mpages { display:flex; align-items:center; gap:4px; padding:4px 8px; background:var(--cream); border-bottom:1px solid var(--surface3); min-height:34px; }
+  .mpage { padding:2px 7px; border:1px solid var(--surface3); border-radius:var(--r-block); background:transparent; font-family:var(--font-mono); font-size:11px; cursor:pointer; }
+  .mpage.on { border-color:var(--ink); background:var(--surface); font-weight:700; box-shadow:inset 0 -2px var(--fill1); }
+  .mgrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:8px; align-content:start; }
+  .mkey { border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--surface); padding:6px; min-height:46px; font-size:11px; text-align:left; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; }
+  .mkey.sel { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); }
+  .mkey.empty { background:transparent; border-style:dashed; color:var(--muted); }
+  .mkey.back-slot { background:var(--cream); font-weight:700; }
+  .mbtn { border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--surface); padding:4px 6px; font-size:11px; text-align:left; cursor:pointer; width:100%; }
+  .mbtn.pri { background:var(--ink); color:var(--surface); border-color:var(--ink); text-align:center; font-weight:700; }
+  .mbtn.on { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); background:var(--select-bg); }
+  .mgrp summary { font-size:11px; font-weight:700; color:var(--muted); cursor:pointer; padding:2px 0; }
+  .mgrp .mlist { display:grid; gap:3px; margin-top:4px; }
+  .mscroll { max-height:116px; overflow-y:auto; display:grid; gap:3px; border:1px solid var(--surface3); padding:4px; border-radius:var(--r-block); background:var(--cream); }
+  .msel { width:100%; font-size:11px; padding:4px; border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--surface); }
+  .mset { border-top:1px solid var(--surface3); padding-top:6px; display:grid; gap:4px; }
+  .mtitle { font-weight:700; font-size:11px; }
+  .mnote { font-size:11px; color:var(--muted); }
+  .mbad { font-size:11px; color:var(--bad); }
+  .moverlay { position:absolute; inset:0; background:var(--scrim); display:grid; place-items:center; padding:10px; z-index:2; }
+  .mdlg { width:100%; max-width:260px; background:var(--surface); border:1px solid var(--surface3); border-radius:var(--r-block); padding:10px; display:grid; gap:6px; }
+  .mdlg-head { display:flex; justify-content:space-between; align-items:center; font-weight:700; }
+  .mstep { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:6px 8px; border:0; border-radius:var(--r-block); background:transparent; font-size:11px; cursor:grab; }
+  .mstep:hover { background:var(--surface2); }
+  .micon { border:0; background:transparent; cursor:pointer; font-size:14px; padding:2px 6px; border-radius:var(--r-block); }
+  .micon:hover { background:var(--surface2); }
+  .mbar-sub { display:flex; align-items:center; justify-content:space-between; padding:4px 8px; background:var(--surface2); border-bottom:1px solid var(--surface3); font-size:11px; }
+  .hide { display:none !important; }
+
+  /* 표·예외 */
+  table { border-collapse:collapse; width:100%; font-size:13px; background:var(--surface); border:1px solid var(--surface3); border-radius:var(--r-block); overflow:hidden; }
+  th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--surface2); }
+  th { background:var(--surface2); }
+  .st { font-size:12px; padding:1px 7px; border-radius:var(--r-block); background:var(--surface2); white-space:nowrap; }
+  #spec, #except, #fullflow { margin-top:32px; }
+  .state button { font:inherit; font-size:13px; border:1px solid var(--surface3); border-radius:var(--r-block); padding:4px 10px; background:var(--surface); cursor:pointer; margin:2px; }
+  .state button[aria-pressed="true"] { background:var(--ink); color:var(--surface); border-color:var(--ink); }
+  .exbox { margin-top:10px; background:var(--surface); border:1px solid var(--surface3); border-radius:var(--r-block); padding:14px; max-width:540px; }
+  .wide { overflow-x:auto; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>streamdeckstyle · V1-D2 시안 — 동작 13종·복합 편집·폴더 바</h1>
+  <div class="how"><b>보는 법.</b> V1-A2에서 확정된 편집 A(왼쪽 사이드바)·사용 A(격자 위 페이지 줄) 위에 V1-D2에서 새로 생기는 중심 요소 3가지를 비교합니다. 프레임 안의 그룹·버튼·모달은 직접 눌러 볼 수 있어요. 주황 테두리가 <b>추천</b>입니다.</div>
+</header>
+<main>
+
+<!-- ===== 정할 것 1: 사이드바 동작 목록 13종 ===== -->
+<section class="element" id="el-palette" data-chosen="A">
+  <h2>정할 것 1. 편집 사이드바의 동작 목록 13종을 어떻게 보여 줄까? <span class="status">확인</span></h2>
+  <div class="flow"><b>정해진 것.</b> 왼쪽 사이드바에 동작 목록과 선택 칸 설정을 함께 둔다(V1-A2 A 채택). 390px 폭에서 사이드바 너비는 138px이다.</div>
+  <div class="pick">다시 보기: <select data-for="el-palette">
+    <option value="A">후보 A — 3그룹 접기/펼치기 (추천)</option>
+    <option value="B">후보 B — 고정 높이 스크롤 목록</option>
+    <option value="C">후보 C — 동작 드롭다운 + 배치 버튼</option>
+  </select></div>
+  <div class="cands">
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — 3그룹 접기/펼치기 <span class="badge">추천</span></h3>
+      <div class="frame">
+        <div class="mbar"><span>편집 · Studio One</span><span>⚙</span></div>
+        <div class="mlayout">
+          <div class="mpal">
+            <details class="mgrp" open>
+              <summary>기본 (6)</summary>
+              <div class="mlist">
+                <button class="mbtn on" type="button" data-toggle-on>명령 실행</button>
+                <button class="mbtn" type="button" data-toggle-on>폴더</button>
+                <button class="mbtn" type="button" data-toggle-on>프로파일 전환</button>
+                <button class="mbtn" type="button" data-toggle-on>페이지로 이동</button>
+                <button class="mbtn" type="button" data-toggle-on>페이지 표시기</button>
+                <button class="mbtn" type="button" data-toggle-on>웹사이트</button>
+              </div>
+            </details>
+            <details class="mgrp">
+              <summary>묶음·전환 (4)</summary>
+              <div class="mlist">
+                <button class="mbtn" type="button" data-toggle-on>다중 동작</button>
+                <button class="mbtn" type="button" data-toggle-on>다중 동작 스위치</button>
+                <button class="mbtn" type="button" data-toggle-on>무작위 동작</button>
+                <button class="mbtn" type="button" data-toggle-on>단축키 전환</button>
+              </div>
+            </details>
+            <details class="mgrp">
+              <summary>기기 (3)</summary>
+              <div class="mlist">
+                <button class="mbtn" type="button" data-toggle-on>타이머</button>
+                <button class="mbtn" type="button" data-toggle-on>밝기</button>
+                <button class="mbtn" type="button" data-toggle-on>잠자기</button>
+              </div>
+            </details>
+            <div class="mset"><span class="mtitle">1번 칸 · 명령 실행</span><span class="mnote">설정 영역이 바로 보임</span></div>
+          </div>
+          <div class="mwork">
+            <div class="mpages"><button class="mpage on" type="button">01</button><button class="mpage" type="button">02</button></div>
+            <div class="mgrid"><div class="mkey sel">Pro-Q 3</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div></div>
+          </div>
+        </div>
+      </div>
+      <p>13종을 자주 쓰는 순서대로 3개 그룹(기본·묶음/전환·기기)으로 묶고, <b>기본</b>만 펼쳐 둡니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>빈 칸 누름 → 기본 동작 1번 눌러 배치(2회). 묶음·기기는 그룹 제목을 펼쳐 선택.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>기본 그룹 6개 + 접힌 2개 헤더로 138px 폭에서도 아래 버튼 설정이 화면에 가까움</li><li>VS Code는 단축키 전환 제외(3개), 폴더 안은 폴더 제외(5개)로 자동 반영</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>자주 쓰는 동작 2회 배치 유지 + 설정 가시성 / 묶음·기기 동작은 그룹 펼치기 1회 추가.</p>
+      <p><b>추천 이유:</b> 13개를 다 펼치면 설정이 600px 아래로 밀리고, 드롭다운은 배치 누름 수가 늘어나기 때문입니다.</p>
+    </article>
+
+    <article class="cand" data-id="B">
+      <h3>후보 B — 고정 높이 스크롤 목록</h3>
+      <div class="frame">
+        <div class="mbar"><span>편집 · Studio One</span><span>⚙</span></div>
+        <div class="mlayout">
+          <div class="mpal">
+            <span class="mtitle">동작 (13)</span>
+            <div class="mscroll">
+              <button class="mbtn on" type="button" data-toggle-on>명령 실행</button>
+              <button class="mbtn" type="button" data-toggle-on>폴더</button>
+              <button class="mbtn" type="button" data-toggle-on>프로파일 전환</button>
+              <button class="mbtn" type="button" data-toggle-on>페이지로 이동</button>
+              <button class="mbtn" type="button" data-toggle-on>페이지 표시기</button>
+              <button class="mbtn" type="button" data-toggle-on>다중 동작</button>
+              <button class="mbtn" type="button" data-toggle-on>다중 동작 스위치</button>
+              <button class="mbtn" type="button" data-toggle-on>무작위 동작</button>
+              <button class="mbtn" type="button" data-toggle-on>타이머</button>
+              <button class="mbtn" type="button" data-toggle-on>밝기</button>
+              <button class="mbtn" type="button" data-toggle-on>잠자기</button>
+              <button class="mbtn" type="button" data-toggle-on>웹사이트</button>
+              <button class="mbtn" type="button" data-toggle-on>단축키 전환</button>
+            </div>
+            <div class="mset"><span class="mtitle">1번 칸 · 명령 실행</span><span class="mnote">목록 아래 설정</span></div>
+          </div>
+          <div class="mwork">
+            <div class="mpages"><button class="mpage on" type="button">01</button><button class="mpage" type="button">02</button></div>
+            <div class="mgrid"><div class="mkey sel">Pro-Q 3</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div></div>
+          </div>
+        </div>
+      </div>
+      <p>그룹 구분 없이 13종을 고정 높이 상자 안에 넣고 내부 스크롤로 찾습니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>목록 안을 스크롤해 동작을 찾음 → 누름 → 빈 칸에 배치.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>한 번에 3~4개만 보이고 나머지는 스크롤 뒤에 숨음</li><li>모바일(390px)에서 페이지 세로 스크롤과 내부 스크롤이 겹침</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>항상 고정된 세로 높이 / 모바일 이중 스크롤과 목록 탐색 불편.</p>
+    </article>
+
+    <article class="cand" data-id="C">
+      <h3>후보 C — 동작 드롭다운 + 배치 버튼</h3>
+      <div class="frame">
+        <div class="mbar"><span>편집 · Studio One</span><span>⚙</span></div>
+        <div class="mlayout">
+          <div class="mpal">
+            <span class="mtitle">동작 넣기</span>
+            <select class="msel" aria-label="동작 종류">
+              <option>명령 실행</option><option>폴더</option><option>프로파일 전환</option><option>페이지로 이동</option><option>다중 동작</option><option>타이머</option><option>웹사이트</option>
+            </select>
+            <button class="mbtn pri" type="button">선택한 칸에 넣기</button>
+            <div class="mset"><span class="mtitle">1번 칸 · 명령 실행</span><span class="mnote">공간은 가장 넉넉</span></div>
+          </div>
+          <div class="mwork">
+            <div class="mpages"><button class="mpage on" type="button">01</button><button class="mpage" type="button">02</button></div>
+            <div class="mgrid"><div class="mkey sel">Pro-Q 3</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div></div>
+          </div>
+        </div>
+      </div>
+      <p>동작 13종을 선택 상자 하나로 접고 버튼으로 배치합니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>빈 칸 누름 → 드롭다운 열기 → 동작 고르기 → 넣기 버튼 누름(4회).</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>사이드바 공간은 가장 적게 쓰지만 어떤 동작이 있는지 열어 보기 전까지 안 보임</li><li>기존 D1의 "동작 먼저 누르고 칸 누르기" 흐름과 어긋남</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>최소 세로 공간 / 화면 계약 §5 목표 누름 수(2회) 초과.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ===== 정할 것 2: 복합 동작 단계 편집기 ===== -->
+<section class="element" id="el-steps" data-chosen="A">
+  <h2>정할 것 2. 다중 동작·스위치·무작위 후보 목록은 어디서 편집할까? <span class="status">확인</span></h2>
+  <div class="flow"><b>정해진 것.</b> 다중 동작 1~20단계, 다중 스위치 1·2쪽 각 1~20단계, 무작위 2~20후보. 지연은 0~5000ms(합 10초 이하).</div>
+  <div class="pick">다시 보기: <select data-for="el-steps">
+    <option value="A">후보 A — 사이드바 요약 + 모달 편집기 (추천)</option>
+    <option value="B">후보 B — 사이드바 안 인라인 펼침</option>
+    <option value="C">후보 C — 격자 영역 전체 전환</option>
+  </select></div>
+  <div class="cands">
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — 사이드바 요약 + 모달 편집기 <span class="badge">추천</span></h3>
+      <div class="frame">
+        <div class="mbar"><span>편집 · Studio One</span><span>⚙</span></div>
+        <div class="mlayout">
+          <div class="mpal">
+            <span class="mtitle">2번 칸 · 다중 동작</span>
+            <span class="mnote">3단계 · 지연 200ms</span>
+            <button class="mbtn pri" type="button" data-show="dlg-steps-a">단계 편집</button>
+            <button class="mbtn" type="button">자리 바꾸기</button>
+            <button class="mbtn" type="button">비우기</button>
+          </div>
+          <div class="mwork">
+            <div class="mpages"><button class="mpage on" type="button">01</button></div>
+            <div class="mgrid"><div class="mkey">Pro-Q 3</div><div class="mkey sel">마스터 체인<br><span class="mnote">3단계</span></div><div class="mkey empty">빈 칸</div></div>
+          </div>
+        </div>
+        <div class="moverlay hide" id="dlg-steps-a">
+          <div class="mdlg">
+            <div class="mdlg-head"><span>단계 편집 (3 / 20)</span><button class="micon" type="button" data-hide="dlg-steps-a">✕</button></div>
+            <div class="mstep"><span><b>1</b> 명령 · Pro-Q 3</span><span>✕</span></div>
+            <div class="mstep"><span><b>2</b> 지연 · 200ms</span><span>✕</span></div>
+            <div class="mstep"><span><b>3</b> 명령 · Pro-L 2</span><span>✕</span></div>
+            <p class="mnote">행을 잡아 드래그 앤 드롭으로 순서 변경(손잡이·화살표 없음)</p>
+            <button class="mbtn" type="button">+ 단계 추가</button>
+            <button class="mbtn pri" type="button" data-hide="dlg-steps-a">적용</button>
+          </div>
+        </div>
+      </div>
+      <p>사이드바에는 단계 수 요약과 <b>단계 편집</b> 버튼만 두고, 누르면 기존 모달 창에서 단계 추가·순서·삭제를 편집합니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>칸 선택 → `단계 편집` 누름 → 모달에서 단계 추가/수정 → `적용` → 자동 저장.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>390px 폰에서도 모달 폭(최대 480px)을 다 써서 명령 선택·URL·ms 입력이 찌그러지지 않음</li><li>다중 스위치는 모달 안에서 `1쪽` / `2쪽` 전환 버튼으로 양쪽 편집</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>모든 폭에서 넓은 편집 공간 + 디자인 규칙("생성·편집은 모달") 일치 / 편집 시 모달 열기 1회 추가.</p>
+      <p><b>추천 이유:</b> 138px 사이드바 안에 20개 단계의 종류·값·순서·삭제 컨트롤을 넣는 것은 물리적으로 불가능합니다.</p>
+    </article>
+
+    <article class="cand" data-id="B">
+      <h3>후보 B — 사이드바 안 인라인 펼침</h3>
+      <div class="frame">
+        <div class="mbar"><span>편집 · Studio One</span><span>⚙</span></div>
+        <div class="mlayout">
+          <div class="mpal">
+            <span class="mtitle">2번 칸 · 다중 동작</span>
+            <div class="mstep"><span>1.명령</span><span>✕</span></div>
+            <select class="msel"><option>Pro-Q 3</option></select>
+            <div class="mstep"><span>2.지연</span><span>✕</span></div>
+            <input class="msel" value="200">
+            <button class="mbtn" type="button">+ 추가</button>
+          </div>
+          <div class="mwork">
+            <div class="mpages"><button class="mpage on" type="button">01</button></div>
+            <div class="mgrid"><div class="mkey">Pro-Q 3</div><div class="mkey sel">마스터 체인</div><div class="mkey empty">빈 칸</div></div>
+          </div>
+        </div>
+      </div>
+      <p>모달 없이 사이드바 설정 영역 안에 모든 단계 입력칸을 세로로 길게 펼칩니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>칸 선택 → 사이드바 스크롤하며 단계별 값 수정 → 자동 저장.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>138px 폭에서 URL·긴 플러그인 이름이 잘리고, 5단계만 넘어도 저장 상태 줄이 화면 밖으로 밀림</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>모달 열기 없음 / 좁은 폭 가독성과 순서 버튼 배치 심각하게 저하.</p>
+    </article>
+
+    <article class="cand" data-id="C">
+      <h3>후보 C — 격자 영역 전체 전환</h3>
+      <div class="frame">
+        <div class="mbar"><span>편집 · Studio One</span><span>⚙</span></div>
+        <div class="mlayout">
+          <div class="mpal"><span class="mtitle">2번 칸 · 다중 동작</span><span class="mnote">오른쪽에서 편집 중</span></div>
+          <div class="mwork">
+            <div class="mpages"><span>‹ 격자로 돌아가기 · 2번 칸 단계 편집</span></div>
+            <div style="padding:8px;display:grid;gap:4px;align-content:start;">
+              <div class="mstep"><span>1. 명령 · Pro-Q 3</span><span>↑ ↓ ✕</span></div>
+              <div class="mstep"><span>2. 지연 · 200ms</span><span>↑ ↓ ✕</span></div>
+              <button class="mbtn" type="button">+ 단계 추가</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>단계 편집을 누르면 오른쪽 버튼 격자 전체를 단계 목록 화면으로 바꿉니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>칸 선택 → `단계 편집` → 격자 사라짐 → 편집 후 `‹ 돌아가기`.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>편집 중 다른 칸을 볼 수 없고, 폴더 진입 바와 상단 바 구조가 중복됨</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>가장 넓은 편집 폭 / 격자 맥락 상실 및 폴더 진입과 혼동.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ===== 정할 것 3: 폴더 진입 시 상단 돌아가기 바 ===== -->
+<section class="element" id="el-folder" data-chosen="A">
+  <h2>정할 것 3. 폴더에 들어갔을 때 돌아가기 수단은 어디에 둘까? <span class="status">확인</span></h2>
+  <div class="flow"><b>정해진 것.</b> 폴더 안에 폴더는 금지(V1-A1 §3.1). 폴더에 들어가면 돌아가기 수단이 항상 보이고, 편집에서는 폴더 이름 변경·삭제가 필요하다.</div>
+  <div class="pick">다시 보기: <select data-for="el-folder">
+    <option value="A">후보 A — 페이지 줄을 폴더 바로 교체 (추천)</option>
+    <option value="B">후보 B — 격자 1번 칸에 돌아가기 키 고정</option>
+    <option value="C">후보 C — 페이지 줄 아래에 폴더 바 1줄 추가</option>
+  </select></div>
+  <div class="cands">
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — 페이지 줄을 폴더 바로 교체 <span class="badge">추천</span></h3>
+      <div class="frame">
+        <div class="mbar"><span>Studio One</span><span></span></div>
+        <div class="mwork" data-fview="page">
+          <div class="mpages"><button class="mpage on" type="button">01</button><button class="mpage" type="button">02</button></div>
+          <div class="mgrid">
+            <button class="mkey" type="button" data-fgo="in"><b>📁 이펙트</b><span class="mnote">눌러서 열기</span></button>
+            <div class="mkey">Pro-Q 3</div><div class="mkey">Pro-L 2</div>
+          </div>
+        </div>
+        <div class="mwork hide" data-fview="folder">
+          <div class="mpages" style="justify-content:space-between;">
+            <span><button class="micon" type="button" data-fgo="out" aria-label="페이지로 돌아가기">‹</button> <b>이펙트</b></span>
+            <button class="micon" type="button" title="편집 모드일 때만 표시">⋯</button>
+          </div>
+          <div class="mgrid">
+            <div class="mkey">리버브</div><div class="mkey">딜레이</div><div class="mkey">코러스</div>
+          </div>
+        </div>
+      </div>
+      <p>폴더에 들어가면 격자 위 페이지 줄 자리가 <b>‹ 폴더 이름 … ⋯</b> 한 줄로 바뀝니다(사용 모드에는 <code>⋯</code> 없음).</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>폴더 키 누름 → 격자가 폴더 칸으로 전환, 상단에 `‹ 이펙트` 표시 → `‹` 누르면 원래 페이지로 복귀.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>페이지 줄과 같은 높이라 화면이 튀지 않고, 폴더 슬롯 100%를 버튼에 쓸 수 있음</li><li>편집 모드에서는 오른쪽 `⋯`에 `폴더 이름 변경`·`폴더 삭제`를 페이지 메뉴와 같은 구조로 배치</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>슬롯 낭비 없음 + 헤더 규칙(`‹ 화면 이름 … ⋯`) 일치 / 폴더 안에서는 페이지 탭이 잠시 가려짐(돌아가기 1회).</p>
+      <p><b>추천 이유:</b> 격자 슬롯을 빼앗지 않고, 사용·편집 모드 모두 동일한 상단 자리에서 일관되게 동작합니다.</p>
+    </article>
+
+    <article class="cand" data-id="B">
+      <h3>후보 B — 격자 1번 칸에 돌아가기 키 고정</h3>
+      <div class="frame">
+        <div class="mbar"><span>Studio One</span><span></span></div>
+        <div class="mwork">
+          <div class="mpages"><span class="mnote">폴더: 이펙트</span></div>
+          <div class="mgrid">
+            <div class="mkey back-slot">← 돌아가기</div>
+            <div class="mkey">리버브</div><div class="mkey">딜레이</div>
+          </div>
+        </div>
+      </div>
+      <p>하드웨어 Stream Deck처럼 격자의 첫 번째 칸(0번 슬롯)을 돌아가기 전용으로 고정합니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>폴더 진입 → 1번 칸은 항상 돌아가기 → 나머지 칸에 버튼 배치.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>서버 모델(`folder.slots[0]`)은 일반 슬롯이라 0번을 빼면 기존 저장 데이터와 칸 번호가 어긋남</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>하드웨어와 유사한 감각 / 1번 칸 영구 손실 + 서버 슬롯 인덱스 불일치.</p>
+    </article>
+
+    <article class="cand" data-id="C">
+      <h3>후보 C — 페이지 줄 아래에 폴더 바 1줄 추가</h3>
+      <div class="frame">
+        <div class="mbar"><span>Studio One</span><span></span></div>
+        <div class="mwork">
+          <div class="mpages"><button class="mpage on" type="button">01</button><button class="mpage" type="button">02</button></div>
+          <div class="mbar-sub"><span>‹ 이펙트</span><span>⋯</span></div>
+          <div class="mgrid"><div class="mkey">리버브</div><div class="mkey">딜레이</div><div class="mkey">코러스</div></div>
+        </div>
+      </div>
+      <p>페이지 줄을 유지하고 그 아래에 폴더 바를 한 줄 더 쌓습니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>폴더 진입 → 상단에 바가 2줄이 됨 → `‹` 또는 다른 페이지 탭으로 탈출.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>390px 폰 세로 화면에서 헤더+페이지 줄+폴더 바 3줄이 위를 차지해 격자가 아래로 밀림</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>폴더 안에서 다른 페이지로 바로 이동 가능 / 모바일 세로 공간 낭비 및 `deck:top` 정렬 복잡.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ===== 예외 장면 ===== -->
+<section id="except">
+  <h2>잘 안 될 때 보이는 화면</h2>
+  <div class="state" id="exTabs">
+    <button aria-pressed="true" data-ex="0">폴더 안에 폴더 시도</button>
+    <button aria-pressed="false" data-ex="1">잘못된 웹사이트 주소</button>
+    <button aria-pressed="false" data-ex="2">없는 프로파일 전환</button>
+    <button aria-pressed="false" data-ex="3">잠자기 깨우기</button>
+    <button aria-pressed="false" data-ex="4">PC 끊김 중 기기 동작</button>
+  </div>
+  <div class="exbox" data-exmsg></div>
+</section>
+
+<!-- ===== 전체 흐름 ===== -->
+<section id="fullflow">
+  <h2>처음부터 끝까지 이렇게 써요</h2>
+  <ol>
+    <li>편집 모드에서 빈 칸을 누르고 사이드바(기본 / 묶음·전환 / 기기)에서 원하는 동작을 고른다.</li>
+    <li>단순 동작(타이머·밝기·웹사이트·페이지 이동·프로파일 전환·단축키 전환)은 사이드바에서 바로 설정하고 자동 저장한다.</li>
+    <li>복합 동작(다중 동작·스위치·무작위)은 `단계 편집` 모달에서 단계를 추가·정렬·삭제하고 `적용`해 저장한다.</li>
+    <li>폴더는 `폴더 열기`로 들어가 상단 `‹ 폴더 이름 … ⋯` 아래 격자를 편집한다.</li>
+    <li>사이드바를 접어 사용 모드로 전환하면 기기 동작 7종은 즉시 실행되고 PC 동작 6종은 에이전트로 실행된다.</li>
+  </ol>
+</section>
+
+<!-- ===== 명세 패널 ===== -->
+<section id="spec">
+  <h2>명세</h2>
+  <div class="wide"><table>
+    <tr><th>요소</th><th>채택안(기본 선택)</th><th>차선</th><th>탈락안</th><th>이유</th><th>값</th><th>유저 플로우</th><th>상태</th></tr>
+    <tr data-el="el-palette"><td>1. 사이드바 13종 동작 목록</td><td>후보 A (3그룹 접기/펼치기)</td><td>—</td><td>B · C</td><td>사용자 결정 (2026-12-11)</td><td>3그룹(&lt;details&gt;), 기본만 open</td><td>빈 칸 → 그룹 내 동작 클릭(2회)</td><td><span class="st">확인</span></td></tr>
+    <tr data-el="el-steps"><td>2. 복합 동작 단계 편집기</td><td>후보 A (모달 + 드래그 앤 드롭)</td><td>—</td><td>B · C</td><td>사용자 결정: 화살표·손잡이 없는 모던 미니멀 드래그 앤 드롭</td><td>사이드바 요약 + .dialog 모달(Pointer Events)</td><td>칸 선택 → 단계 편집 → 드래그 정렬 → 적용</td><td><span class="st">확인</span></td></tr>
+    <tr data-el="el-folder"><td>3. 폴더 진입 상단 바</td><td>후보 A (페이지 줄 교체)</td><td>—</td><td>B · C</td><td>사용자 결정 (2026-12-11)</td><td>.pages 자리 교체, ‹ + 이름 + ⋯(편집)</td><td>폴더 진입 → ‹ 복귀</td><td><span class="st">확인</span></td></tr>
+    <tr><td>세부 문구·간격·토큰</td><td>redo 쿨 라이트 토큰 유지</td><td>—</td><td>—</td><td>묻지 않음</td><td>기존 style.css 토큰</td><td>—</td><td><span class="st">기본값(AI)</span></td></tr>
+  </table></div>
+</section>
+</main>
+
+<script>
+  function mark(el, id) {
+    el.querySelectorAll('.cand').forEach(function (c) {
+      c.classList.toggle('chosen', c.dataset.id === id);
+      var old = c.querySelector('.badge.adopted'); if (old) old.remove();
+      if (id && c.dataset.id === el.dataset.chosen) {
+        var s = document.createElement('span'); s.className = 'badge adopted'; s.textContent = '채택';
+        c.querySelector('h3').appendChild(s);
+      }
+    });
+    var sel = el.querySelector('select[data-for]'); if (sel && id) sel.value = id;
+  }
+  document.querySelectorAll('section.element').forEach(function (el) {
+    mark(el, el.dataset.chosen || '');
+    var sel = el.querySelector('select[data-for]');
+    if (sel) {
+      if (!el.dataset.chosen) sel.insertAdjacentHTML('afterbegin', '<option value="" selected>(아직 고르지 않음)</option>');
+      sel.addEventListener('change', function () { mark(el, sel.value || el.dataset.chosen); });
+    }
+  });
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-toggle-on],[data-show],[data-hide],[data-fgo]'); if (!t) return;
+    if (t.hasAttribute('data-toggle-on')) {
+      t.closest('.mpal').querySelectorAll('[data-toggle-on]').forEach(function (b) { b.classList.remove('on'); });
+      t.classList.add('on');
+    }
+    if (t.dataset.show) document.getElementById(t.dataset.show).classList.remove('hide');
+    if (t.dataset.hide) document.getElementById(t.dataset.hide).classList.add('hide');
+    if (t.dataset.fgo) {
+      var fr = t.closest('.frame');
+      fr.querySelector('[data-fview="page"]').classList.toggle('hide', t.dataset.fgo === 'in');
+      fr.querySelector('[data-fview="folder"]').classList.toggle('hide', t.dataset.fgo !== 'in');
+    }
+  });
+  var ex = [
+    '<b>폴더 안에서는 "폴더" 동작이 목록에서 비활성화</b>됩니다. (안내: 폴더 안에 폴더는 넣을 수 없어요)',
+    '<b>웹사이트 주소 입력 오류:</b> http:// 또는 https://만 허용, 사용자 정보(@) 금지, 최대 2048자. 잘못된 값은 인라인 오류를 띄우고 저장하지 않습니다.',
+    '<b>삭제된 프로파일을 가리키는 버튼:</b> 키에 "연결 안 됨" 표시, 누르면 안내 줄에 "대상 프로파일을 찾을 수 없어요." 표시 후 현재 화면 유지.',
+    '<b>잠자기 화면:</b> 전체 화면이 어두운 덮개(--ink)로 가려집니다. 첫 터치·클릭·키보드 입력은 잠자기만 해제하고 아래 버튼은 실행하지 않습니다.',
+    '<b>PC 연결 끊김 중:</b> PC 동작 6종은 "PC 연결 끊김"으로 비활성화되지만, 기기 동작(폴더·페이지·표시기·타이머·밝기·잠자기)은 정상 동작합니다.'
+  ];
+  var exMsg = document.querySelector('[data-exmsg]'); exMsg.innerHTML = ex[0];
+  document.querySelectorAll('#exTabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('#exTabs button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+      exMsg.innerHTML = ex[+b.dataset.ex];
+    });
+  });
+</script>
+</body>
+</html>
