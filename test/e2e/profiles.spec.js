@@ -81,6 +81,28 @@ test('AC2 폴더 안에서 프로파일 메뉴를 열어도 폴더 ⋯ 메뉴가
   await expect(page.locator('.folder-bar .menu')).toHaveCount(0);
 });
 
+test('관문: 메뉴의 방향키·Home·End 및 바깥 클릭은 초점을 유지한다', async ({ page }) => {
+  await open(page, { profiles: LIST2 });
+  await trigger(page).focus();
+  await page.keyboard.press('ArrowDown');
+  const items = page.locator('.profile-menu [role^="menuitem"]');
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(items.last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(items.first()).toBeFocused();
+  await page.locator('.surface').click({ position: { x: 1, y: 250 } });
+  await expect(trigger(page)).toBeFocused();
+  const pageMenu = page.locator('[data-f="menu-btn"]');
+  await pageMenu.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.menu [role="menuitem"]').last()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(pageMenu).toBeFocused();
+});
+
 test('AC3 프리셋으로 만들기: 이름 자동 채움 → 수정 → 201 후 즉시 전환(어댑터·폴더 초기화)', async ({ page }) => {
   const created = profileOf({ adapter: 'vscode', name: '내 VS Code', pages: 1 });
   created.id = NEW;
@@ -353,6 +375,24 @@ test('AC11 A→B(느림)→C(빠름) 연속 전환은 느린 B 응답을 버리�
   expect(await page.evaluate(() => localStorage.getItem('sds.profileId'))).toBe(THIRD);
 });
 
+test('관문: 느린 전환 중 현재 프로파일을 다시 고르면 그 프로파일에 머문다', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const d = await open(page, {
+    profiles: LIST2,
+    reply: on('GET', `/api/v1/profiles/${SECOND}`, { gate, body: { ok: true, profile: other(SECOND, 'Second') } }),
+  });
+  await pick(page, SECOND);
+  await expect.poll(() => calls(d, new RegExp(SECOND + '$')).length).toBe(1);
+  await pick(page, PID);
+  const late = page.waitForResponse((r) => r.url().endsWith(`/api/v1/profiles/${SECOND}`));
+  release();
+  await (await late).finished();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(triggerName(page)).toHaveText('Studio One');
+  expect(calls(d, /^GET \/api\/v1\/commands/)).toHaveLength(1);
+});
+
 test('AC11 오프라인이면 통합 메뉴 항목은 API 없이 안내만 보인다', async ({ page }) => {
   const d = await open(page, { profiles: LIST2 });
   d.state.abort = true;
@@ -465,6 +505,63 @@ test('PR15 만들기 요청 중 창을 닫고 다른 프로파일로 전환하�
   await expect(triggerName(page)).toHaveText('Second');
 });
 
+test('관문: 만들기 성공 후 명령 조회 중 닫으면 새 프로파일은 목록에만 추가된다', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const created = { ...other(NEW, '새 프로파일'), adapter: 'vscode' };
+  const d = await open(page, {
+    profiles: LIST2,
+    reply: chain(presetsOk, on('POST', '/api/v1/profiles', { status: 201, body: { ok: true, profile: created } }),
+      ({ method, path, n }) => method === 'GET' && path === '/api/v1/commands' && n === 2
+        ? { gate, body: { ok: true, commands: [] } } : undefined),
+  });
+  await openMenu(page);
+  await menuItem(page, 'profile-new').click();
+  await page.locator('[data-f="pcreate-ok"]').click();
+  await expect.poll(() => calls(d, /commands\?adapter=vscode/).length).toBe(1);
+  await page.keyboard.press('Escape');
+  const late = page.waitForResponse((r) => r.url().endsWith('/api/v1/repos'));
+  release();
+  await late;
+  await expect(hint(page)).toContainText('메뉴에서 골라 전환하세요');
+  await expect(triggerName(page)).toHaveText('Studio One');
+  await openMenu(page);
+  await expect(page.getByRole('menuitemradio', { name: '새 프로파일' })).toBeVisible();
+});
+
+test('관문: 삭제 응답과 대체 프로파일 응답을 기다리는 동안 삭제 대상 편집이 열리지 않는다', async ({ page }) => {
+  let releaseDelete, releaseNext;
+  const deleteGate = new Promise((r) => { releaseDelete = r; });
+  const nextGate = new Promise((r) => { releaseNext = r; });
+  const d = await open(page, {
+    profiles: LIST2,
+    reply: chain(on('DELETE', `/api/v1/profiles/${PID}`, { gate: deleteGate, body: { ok: true } }),
+      on('GET', `/api/v1/profiles/${SECOND}`, { gate: nextGate, body: { ok: true, profile: other(SECOND, 'Second') } })),
+  });
+  await openMenu(page);
+  await menuItem(page, 'profile-edit').click();
+  await page.locator('[data-f="profile-del-open"]').click();
+  await page.locator('[data-f="del-confirm"]').fill('Studio One');
+  await page.locator('[data-f="profile-del-ok"]').click();
+  await expect.poll(() => calls(d, /^DELETE /).length).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toContainText('삭제하는 중');
+  await page.evaluate(() => new Promise((resolve) => {
+    addEventListener('popstate', resolve, { once: true });
+    history.back();
+  }));
+  await expect.poll(() => page.evaluate(() => history.state?.modal)).toBe(1);
+  await expect(page.locator('#shell')).toHaveAttribute('inert', '');
+  releaseDelete();
+  await expect.poll(() => calls(d, new RegExp(SECOND + '$')).length).toBe(1);
+  await expect(dialog(page)).toContainText('삭제하는 중');
+  await expect(page.locator('#shell')).toHaveAttribute('inert', '');
+  releaseNext();
+  await expect(triggerName(page)).toHaveText('Second');
+  await expect(trigger(page)).toBeFocused();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
 test('PR15 삭제 성공 뒤 대체 프로파일을 못 읽어도 다시 연결하면 처음부터 다시 읽어 살아 있는 프로파일을 연다', async ({ page }) => {
   let deleted = false;
   const d = await open(page, {
@@ -479,8 +576,9 @@ test('PR15 삭제 성공 뒤 대체 프로파일을 못 읽어도 다시 연결�
   await page.locator('[data-f="profile-del-open"]').click();
   await page.locator('[data-f="del-confirm"]').fill('Studio One');
   await page.locator('[data-f="profile-del-ok"]').click();
-  await expect(page.locator('.notice .negative')).toContainText('에이전트에 연결되지 않았어요');
-  await page.locator('[data-f="reconnect"]').click();
+  await expect(page.getByText('PC에 연결하지 못했어요', { exact: true })).toBeVisible();
+  await expect(page.locator('.keys')).toHaveCount(0);
+  await page.getByRole('button', { name: '다시 연결' }).click();
   await page.getByRole('button', { name: /편집 모드/ }).click(); // 처음부터 다시 읽으면 사용 모드로 돌아온다
   await expect(triggerName(page)).toHaveText('Second');
   expect(calls(d, /^GET \/api\/v1\/profiles$/).length).toBeGreaterThan(1);
