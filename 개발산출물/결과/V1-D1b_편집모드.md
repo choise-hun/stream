@@ -76,7 +76,8 @@ $ LAYOUT_STRICT=1 npx playwright test test/e2e/layout   (경고도 실패로 봄
 
 ## 6. Git·PR
 
-- PR·CI: 게시 뒤 PR 본문과 진행 파일에 적는다.
+- 커밋: `58f1ac6` feat · docs 커밋(결과·진행·인수인계·계획)
+- PR: [#11](https://github.com/choise-hun/stream/pull/11) (`feat/v1-d1b-edit-mode` → `main`). 게시 직후 CI 체크가 아직 보고되지 않았다(미확인). CI 종료 대기와 머지는 사용자 담당
 
 ## 7. 다음 Step(V1-D2)에 필요한 사실
 
