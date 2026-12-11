@@ -34,7 +34,7 @@ const clearDangling = (L) => { const refs = danglingRefs(L, new Set(L.pages.map(
 
 // ---------- 편집 상태 ----------
 function resetEdit(all) {
-  S.sel = null; S.armed = false; S.swap = false; S.undo = null; S.menu = false; S.draft = null;
+  S.sel = null; S.armed = false; S.swap = false; S.undo = null; S.menu = ""; S.draft = null;
   if (all) { clearTimeout(S.save.timer); S.save = { state: "idle", dirty: false, inflight: false, timer: 0, msg: "", rev: 0, p: null }; }
 }
 const touch = () => { S.undo = null; S.hint = ""; root.querySelector(".undo")?.remove(); };
@@ -124,9 +124,9 @@ function conflictApply() {
   flushSave();
 }
 
-// ---------- 모드·페이지·기기·프로파일 전환 ----------
+// ---------- 모드·페이지·기기 전환 (프로파일 전환은 profiles.js) ----------
 async function toggleMode() {
-  S.menu = false;
+  S.menu = "";
   if (S.mode === "edit") {
     if (!(await flushNow())) return render();
     S.mode = "use"; S.editDevice = S.device; S.layout = S.profile.layouts[S.device];
@@ -156,29 +156,12 @@ async function switchDevice(d) {
   if (S.save.state === "saved") S.save.state = "idle";
   render();
 }
-async function switchProfile(id) {
-  if (id === S.profile.id) return;
-  if (!(await flushNow())) return render();
-  await guard(async () => {
-    const p = await call("GET", `/api/v1/profiles/${id}`);
-    if (p.status !== 200) { S.hint = p.body.error || "프로파일을 불러오지 못했어요."; return render(); }
-    const next = p.body.profile, lay = next.layouts[S.editDevice];
-    if (!lay) { S.hint = "이 프로파일에는 이 기기 종류의 배치가 없어요."; return render(); }
-    const cm = await fetchCommands(next);
-    // 요청이 느리던 사이 편집이 생겼으면 교체하지 않는다(저장 대기 편집을 잃지 않게). 이 검사와 교체 사이에는 await가 없다.
-    if (S.save.dirty || S.save.inflight) { S.hint = "편집 중이라 전환을 취소했어요. 저장된 뒤 다시 고르세요."; return render(); }
-    stopAllTimers(); S.profile = next; S.layout = lay; Object.assign(S, cm);
-    localStorage.setItem(PROFILE_KEY, next.id);
-    S.pageId = lay.pages[0]?.id || null; S.folderId = null; S.sw = {}; S.run = {}; S.hint = ""; resetEdit(true); render();
-  }, () => { S.hint = "PC에 연결하지 못했어요."; goOffline(); });
-}
-
 // ---------- 칸 조작 ----------
 function editCell(i) {
   const g = activeGroup();
   if (!g) return;
   const b = g.slots[i] || null;
-  S.menu = false;
+  S.menu = "";
   if (S.swap && S.sel) {
     const from = S.sel.i;
     S.swap = false; S.hint = "";
@@ -244,7 +227,7 @@ function addPage() {
   markDirty(); render();
 }
 function openPageDialog(kind) {
-  S.menu = false;
+  S.menu = "";
   const L = S.layout, page = pageOf(), back = '[data-f="menu-btn"]';
   if (kind === "rename") openModal({ kind, back, value: page.name, err: "" });
   if (kind === "delpage") openModal({ kind, back, pageId: page.id, count: page.slots.filter(Boolean).length, refs: danglingRefs(L, new Set(L.pages.filter((p) => p.id !== page.id).map((p) => p.id)), page.id).length });
@@ -332,7 +315,7 @@ async function newCode(m) {
 
 // ---------- 이벤트 ----------
 function editClick(act, el) {
-  if (act !== "menu-btn" && S.menu && !el.closest(".menu")) S.menu = false;
+  if (S.menu && act !== "menu-btn" && act !== "profile-menu-btn" && !el.closest(".menu")) S.menu = "";
   const m = S.modal;
   switch (act) {
     case "cell": return editCell(+el.dataset.i);
@@ -344,7 +327,7 @@ function editClick(act, el) {
     case "conflict-reload": return conflictReload();
     case "conflict-apply": return conflictApply();
     case "page-add": return addPage();
-    case "menu-btn": S.menu = !S.menu; S.focus = S.menu ? '.menu [role="menuitem"]' : '[data-f="menu-btn"]'; return render();
+    case "menu-btn": S.menu = S.menu === "page" ? "" : "page"; S.focus = S.menu ? '.menu [role="menuitem"]' : '[data-f="menu-btn"]'; return render();
     case "page-rename": return openPageDialog("rename");
     case "page-delete": return openPageDialog("delpage");
     case "page-auto": return openPageDialog("auto");
@@ -357,14 +340,14 @@ function editClick(act, el) {
     }
     case "unpair-ok": return releaseDevice(m);
     case "newcode": return newCode(m);
-    default: actionClick(act, el, m);
+    default: if (!profileClick(act, el, m)) actionClick(act, el, m);
   }
 }
 function editChange(t) {
+  if (profileChange(t)) return;
   if (S.modal?.kind === "steps" && t.dataset.step) { if (t.dataset.step === "type" || t.dataset.step === "cid") stepChange(S.modal, t); return; }
   const k = t.dataset.change;
   if (!k) return;
-  if (k === "profile") return switchProfile(t.value);
   if (k === "device") return switchDevice(t.value);
   const b = selectedButton();
   if (!b || actionChange(k, t, b) || b.action.type !== "command") return;
@@ -374,6 +357,7 @@ function editChange(t) {
   markDirty(); render();
 }
 function editInput(t) {
+  if (profileInput(t)) return;
   if (t.dataset.f === "name" && S.modal && (S.modal.kind === "rename" || S.modal.kind === "frename")) { S.modal.value = t.value; return; } // 배경 렌더가 입력 중 이름을 지우지 않게
   if (actionInput(t) || t.dataset.input !== "label") return;
   const b = selectedButton();
@@ -385,7 +369,7 @@ function editInput(t) {
   markDirty();
 }
 function editSubmit(e) {
-  if (actionSubmit(e)) return;
+  if (actionSubmit(e) || profileSubmit(e)) return;
   e.preventDefault();
   const m = S.modal, f = new FormData(e.target);
   if (e.target.dataset.form === "rename") {
@@ -404,16 +388,15 @@ function editSubmit(e) {
 
 // ---------- 그리기 ----------
 function editHeader() {
-  const profs = S.profiles.map((p) => `<option value="${esc(p.id)}"${p.id === S.profile.id ? " selected" : ""}>${esc(p.name)}</option>`).join("");
   const devs = Object.entries(DEVICE_LABELS).map(([k, v]) => `<option value="${k}"${k === S.editDevice ? " selected" : ""}>${v}${k === S.device ? " (이 기기)" : ""}</option>`).join("");
-  return `<div class="hgroup"><select class="hsel" aria-label="프로파일" data-change="profile" data-f="profile">${profs}</select><select class="hsel" aria-label="편집할 기기" data-change="device" data-f="device">${devs}</select></div>${iconBtn("gear", "설정", "settings")}`;
+  return `<div class="hgroup">${profileTools()}<select class="hsel" aria-label="편집할 기기" data-change="device" data-f="device">${devs}</select></div>${iconBtn("gear", "설정", "settings")}`;
 }
 function pageTools() {
   const full = S.layout.pages.length >= MAX_PAGES;
   const items = [["page-rename", "페이지 이름 변경"], ["page-delete", "페이지 삭제"]];
   if (S.profile.adapter === "studio-one") items.push(["page-auto", "회사별 자동 배치"]);
-  const menu = S.menu ? `<div class="menu" role="menu">${items.map(([a, t]) => `<button type="button" role="menuitem" data-act="${a}">${t}</button>`).join("")}</div>` : "";
-  return `<div class="page-tools">${iconBtn("plus", full ? "페이지 추가 (최대 50개)" : "페이지 추가", "page-add", full ? "disabled" : "")}${iconBtn("more", "페이지 메뉴", "menu-btn", `aria-haspopup="menu" aria-expanded="${S.menu}"`)}${menu}</div>`;
+  const menu = S.menu === "page" ? `<div class="menu" role="menu">${items.map(([a, t]) => `<button type="button" role="menuitem" data-act="${a}">${t}</button>`).join("")}</div>` : "";
+  return `<div class="page-tools">${iconBtn("plus", full ? "페이지 추가 (최대 50개)" : "페이지 추가", "page-add", full ? "disabled" : "")}${iconBtn("more", "페이지 메뉴", "menu-btn", `aria-haspopup="menu" aria-expanded="${S.menu === "page"}"`)}${menu}</div>`;
 }
 const undoView = () => (S.undo ? `<div class="notice undo"><span role="status">비웠어요</span><button type="button" data-act="undo" data-f="undo">되돌리기</button></div>` : "");
 
@@ -451,7 +434,7 @@ function paletteView() {
 const dlgClose = () => iconBtn("close", "닫기", "modal-close").replace('data-f="modal-close"', 'data-f="close"');
 const dlg = (title, inner) => `<div class="overlay"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title"><div class="dialog-head"><h3 id="dlg-title">${esc(title)}</h3>${dlgClose()}</div>${inner}</section></div>`;
 function editDialog(m) {
-  const L = S.layout, own = actionDialog(m);
+  const L = S.layout, own = actionDialog(m) || profileDialog(m);
   if (own) return own;
   if (m.kind === "rename") {
     return dlg("페이지 이름 변경", `<form data-form="rename"><label>페이지 이름<input data-f="name" name="name" maxlength="41" required value="${esc(m.value)}"></label>${m.err ? `<p class="negative" role="status">${esc(m.err)}</p>` : ""}<div class="foot"><button class="primary">이름 변경</button></div></form>`);

@@ -15,7 +15,7 @@ const S = {
   code: "", pairBusy: false, pairMsg: "", pairErr: false,
   profile: null, profiles: [], layout: null, device: detectDevice(), editDevice: null, cmds: new Map(), repos: null,
   pageId: null, mode: "use", offline: false, hint: "", run: {}, modal: null, focus: "",
-  sel: null, armed: false, swap: false, undo: null, menu: false, // 편집 모드(edit.js)
+  sel: null, armed: false, swap: false, undo: null, menu: "", // "" | "page"(페이지·폴더 ⋯) | "profile"(프로파일 메뉴) / 편집 모드(edit.js)
   folderId: null, folderRet: "", draft: null, groupsOpen: { basic: true, bundle: false, device: false }, // 폴더·설정 입력 중간값·동작 목록 펼침(actions.js)
   timers: {}, sw: {}, dimLevel: 100, asleep: false, sleepBack: "", // 기기 동작 상태: 타이머·스위치 다음 쪽·밝기·잠자기
   save: { state: "idle", dirty: false, inflight: false, timer: 0, msg: "", rev: 0 },
@@ -385,7 +385,7 @@ root.addEventListener("click", (e) => {
   editClick(act, el);
 });
 // 메뉴 밖의 빈 곳을 눌러도 닫는다
-root.addEventListener("click", (e) => { if (S.menu && !e.target.closest("[data-act]") && !e.target.closest(".menu")) { S.menu = false; render(); } });
+root.addEventListener("click", (e) => { if (S.menu && !e.target.closest("[data-act]") && !e.target.closest(".menu")) { S.menu = ""; render(); } });
 root.addEventListener("change", (e) => editChange(e.target));
 root.addEventListener("input", (e) => { if (e.target.id === "code") S.code = e.target.value; else editInput(e.target); });
 root.addEventListener("submit", async (e) => {
@@ -401,7 +401,7 @@ root.addEventListener("submit", async (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (!S.modal) {
-    if (e.key === "Escape" && S.menu) { e.preventDefault(); S.menu = false; S.focus = '[data-f="menu-btn"]'; render(); }
+    if (e.key === "Escape" && S.menu) { e.preventDefault(); S.focus = S.menu === "profile" ? '[data-f="profile"]' : '[data-f="menu-btn"]'; S.menu = ""; render(); }
     return;
   }
   if (e.key === "Escape") { e.preventDefault(); return closeModal(); }
