@@ -60,7 +60,7 @@ async function switchProfile(id) {
 // 새로 생긴 프로파일을 목록에 넣고 바로 연다. 창이 이미 닫혔으면 열지 않는다. 끝나면 창을 닫고 안내를 남긴다.
 async function finishAdd(m, profile, done) {
   putProfile(profile);
-  const live = S.modal === m, seq = ++editProfileSeq;
+  const live = S.modal === m, seq = live ? ++editProfileSeq : editProfileSeq; // 닫힌 창은 활성화하지 않으니 진행 중인 전환의 순번을 건드리지 않는다
   let ok = false;
   if (live) { try { ok = await activateProfile(profile, seq); } catch (e) { if (e !== NET && e !== STOP) throw e; } }
   if (S.modal === m) closeModal(false);
@@ -204,7 +204,7 @@ async function afterDelete() {
   await guard(async () => {
     const p = await call("GET", `/api/v1/profiles/${S.profiles[0].id}`);
     if (seq === editProfileSeq && p.status === 200) ok = await activateProfile(p.body.profile, seq);
-  }, () => { S.hint = NET_ERR; goOffline(); ok = null; });
+  }, () => { S.hint = NET_ERR; S.profileGone = true; goOffline(); ok = null; }); // 지워진 프로파일이 화면에 남았으니 다시 연결할 때 처음부터 읽는다
   if (seq !== editProfileSeq || ok === null) return;
   if (!ok) return loadAll();
   S.hint = "프로파일을 삭제했어요."; S.focus = PROFILE_BTN; render();

@@ -134,6 +134,7 @@ async function reconnect() {
   await guard(async () => {
     const { body } = await call("GET", "/api/v1/status");
     if (!body.paired) return goPair();
+    if (S.profileGone) { S.profileGone = false; S.offline = false; return loadAll(); } // 삭제 뒤 대체 프로파일을 못 열었으면 다시 읽는다
     await loadCommands();
     S.offline = false; // 필요한 요청이 모두 끝난 뒤에만 끊김 상태를 푼다
     for (const [id, r] of Object.entries(S.run)) if (r.stalled) { r.stalled = false; poll(id, r); }

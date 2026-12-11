@@ -438,3 +438,50 @@ test('AC12 실제 서버(DRY_RUN): VS Code 프리셋 → 내보내기 → 이름
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('PR15 만들기 요청 중 창을 닫고 다른 프로파일로 전환하면 늦게 온 생성 응답이 전환을 취소하지 않는다', async ({ page }) => {
+  let releasePost, releaseSwitch;
+  const gatePost = new Promise((r) => { releasePost = r; });
+  const gateSwitch = new Promise((r) => { releaseSwitch = r; });
+  const created = { ...profileOf({ name: 'x', pages: 1 }), id: NEW };
+  await open(page, {
+    profiles: LIST2,
+    reply: chain(presetsOk,
+      on('POST', '/api/v1/profiles', ({ body }) => ({ gate: gatePost, status: 201, body: { ok: true, profile: { ...created, name: body.name } } })),
+      on('GET', `/api/v1/profiles/${SECOND}`, { gate: gateSwitch, body: { ok: true, profile: other(SECOND, 'Second') } })),
+  });
+  await openMenu(page);
+  await menuItem(page, 'profile-new').click();
+  await expect(page.locator('.preset-item')).toHaveCount(2);
+  await page.locator('[data-f="pcreate-ok"]').click();
+  await page.keyboard.press('Escape'); // 요청이 진행 중인 채로 창을 닫는다
+  await expect(dialog(page)).toHaveCount(0);
+  await pick(page, SECOND); // 전환 응답도 붙잡아 둔다
+  const lateCreate = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/profiles'));
+  releasePost();
+  await lateCreate;
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  releaseSwitch();
+  await expect(triggerName(page)).toHaveText('Second');
+});
+
+test('PR15 삭제 성공 뒤 대체 프로파일을 못 읽어도 다시 연결하면 처음부터 다시 읽어 살아 있는 프로파일을 연다', async ({ page }) => {
+  let deleted = false;
+  const d = await open(page, {
+    profiles: LIST2,
+    reply: chain(on('DELETE', `/api/v1/profiles/${PID}`, () => { deleted = true; return { body: { ok: true } }; }),
+      (req) => (deleted && req.method === 'GET' && req.path === '/api/v1/profiles' ? { body: { ok: true, profiles: [LIST2[1]] } } : undefined),
+      (req) => (deleted && req.method === 'GET' && req.path === `/api/v1/profiles/${PID}` ? err(404, '없는 프로파일', 'NOT_FOUND') : undefined),
+      on('GET', `/api/v1/profiles/${SECOND}`, (req) => (req.n === 1 ? { abort: true } : { body: { ok: true, profile: other(SECOND, 'Second') } }))),
+  });
+  await openMenu(page);
+  await menuItem(page, 'profile-edit').click();
+  await page.locator('[data-f="profile-del-open"]').click();
+  await page.locator('[data-f="del-confirm"]').fill('Studio One');
+  await page.locator('[data-f="profile-del-ok"]').click();
+  await expect(page.locator('.notice .negative')).toContainText('에이전트에 연결되지 않았어요');
+  await page.locator('[data-f="reconnect"]').click();
+  await page.getByRole('button', { name: /편집 모드/ }).click(); // 처음부터 다시 읽으면 사용 모드로 돌아온다
+  await expect(triggerName(page)).toHaveText('Second');
+  expect(calls(d, /^GET \/api\/v1\/profiles$/).length).toBeGreaterThan(1);
+});
