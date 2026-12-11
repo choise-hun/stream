@@ -551,3 +551,53 @@ test('폴더 안 편집: 폴더 안에서 칸 선택·자리 바꾸기·비우�
   await expect(page.getByRole('button', { name: '페이지 메뉴' })).toHaveCount(0); // 폴더 안에는 페이지 메뉴가 없다
   await expect(page.getByRole('button', { name: '페이지 추가' })).toHaveCount(0);
 });
+
+// ---- PR #13 리뷰 지적 회귀 ----
+test('리뷰 P2: 단축키 전환의 명령을 바꾸면 "다음: N쪽" 표시를 지운다', async ({ page }) => {
+  const sw = (L) => { L.pages[0].slots = [btn('ks1', { type: 'hotkeySwitch', firstCid: 'transport.play', secondCid: 'transport.record' }, '전환')]; };
+  await open(page, { profile: custom(sw), reply: ({ method, path }) => (method === 'POST' && path === '/api/v1/press' ? { body: { ok: true, state: 1 } } : undefined) }, false);
+  await key(page, 'ks1').click();
+  await expect(key(page, 'ks1').locator('.key-state')).toHaveText('실행됨');
+  expect(await page.evaluate(() => S.sw.ks1)).toBe(1);
+  await page.getByRole('button', { name: /편집 모드/ }).click();
+  await cell(page, 0).click();
+  await page.locator('[data-f="firstCid"]').selectOption('transport.record');
+  expect(await page.evaluate(() => 'ks1' in S.sw)).toBe(false);
+});
+
+test('리뷰 P2: 쓸 수 있는 명령이 없어도 단계 종류에서 명령 실행을 고르면 명령으로 남는다', async ({ page }) => {
+  const commands = [{ cid: 'transport.play', adapter: 'studio-one', name: '재생 / 정지', vendor: '', format: '', available: false, needsConfirm: false }];
+  const d = await open(page, { commands });
+  await openSteps(page, d);
+  expect(await rowTypes(page)).toEqual(['website']);
+  await page.locator('[data-f="step-type:0"]').selectOption('command');
+  expect(await rowTypes(page)).toEqual(['command']);
+  await expect(page.locator('[data-f="step-val:0"]')).toHaveValue('transport.play');
+});
+
+test('리뷰 P2: 저장돼 있던 긴 옛 웹사이트 주소는 다른 단계만 고쳐도 그대로 적용된다', async ({ page }) => {
+  const longUrl = `https://example.com/${'a'.repeat(2100)}`;
+  const multi = (L) => { L.pages[0].slots = [btn('km', { type: 'multi', steps: [{ type: 'website', url: longUrl }, { type: 'delay', ms: 100 }] }, '묶음')]; };
+  const d = await open(page, { profile: custom(multi) });
+  await cell(page, 0).click();
+  await page.getByRole('button', { name: '단계 편집' }).click();
+  await page.locator('[data-f="step-val:1"]').fill('200');
+  await page.getByRole('button', { name: '적용' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect.poll(() => puts(d).length).toBe(1);
+  expect(puts(d)[0].body.layout.pages[0].slots[0].action.steps).toEqual([{ type: 'website', url: longUrl }, { type: 'delay', ms: 200 }]);
+});
+
+test('리뷰 P2: 프로파일 전환이 끝나면 이전 프로파일 버튼의 확인 창을 닫는다', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const confirm = { status: 409, body: { ok: false, code: 'CONFIRM_REQUIRED', error: '확인이 필요해요', confirm: { token: 'tok', files: [] } } };
+  await open(page, { profile: custom(profileKeys), profiles: THREE, reply: (r) => (r.method === 'POST' && r.path === '/api/v1/press' ? confirm : routeOthers({ [OTHER]: (pr) => ({ gate, body: { ok: true, profile: pr } }) })(r)) }, false);
+  await key(page, 'k2').click();
+  await key(page, 'kc').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  release();
+  await expect(page.locator('.bar .profile')).toHaveText('둘째');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(await page.evaluate(() => S.modal)).toBeNull();
+});

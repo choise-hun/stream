@@ -152,6 +152,7 @@ function actionChange(k, t, b) {
   if (!SELECT_KEYS[k]) return false;
   if (b.action.type !== SELECT_KEYS[k]) return true;
   touch(); b.action[k] = k === "level" ? Number(t.value) : t.value;
+  delete S.sw[b.id]; // 명령이 바뀌면 서버도 처음 쪽부터 다시 시작하므로 '다음: n쪽' 표시를 지운다
   markDirty(); render();
   return true;
 }
@@ -183,7 +184,9 @@ function openSteps() {
   const b = selectedButton(), a = b?.action;
   if (!a) return;
   const lists = a.type === "multi" ? { list: a.steps } : a.type === "multiSwitch" ? { first: a.first, second: a.second } : { list: a.choices };
-  openModal({ kind: "steps", back: '[data-f="steps-edit"]', bid: b.id, mode: a.type, lists: deepCopy(lists), tab: "first", err: "", errF: "" });
+  const legacy = new Set(); // 저장돼 있던 긴 옛 주소: 그대로 두면 서버가 허용한다(storedUrls)
+  for (const l of Object.values(lists)) for (const s of l) if (s.type === "website" && s.url.length > 2048) legacy.add(s.url);
+  openModal({ kind: "steps", back: '[data-f="steps-edit"]', bid: b.id, mode: a.type, lists: deepCopy(lists), legacy, tab: "first", err: "", errF: "" });
   S.focus = '[data-f="close"]'; render();
 }
 function stepTypes(m) {
@@ -215,7 +218,16 @@ function stepsDialog(m) {
     <div class="steps-foot"><button type="button" data-act="step-add" data-f="step-add"${list.length >= MAX_STEPS ? " disabled" : ""}>${rand ? "+ 후보 추가" : "+ 단계 추가"}</button>${delay}</div>
     ${m.err ? `<p class="negative" role="status">${esc(m.err)}</p>` : ""}<div class="foot"><button class="primary" type="button" data-act="steps-apply" data-f="steps-apply">적용</button></div>`);
 }
-const newStep = (type) => (type === "delay" ? { type, ms: 500 } : type === "website" ? { type, url: EXAMPLE_URL } : defaultStep());
+// 종류를 직접 고른 경우(explicit)에는 쓸 수 없는 명령뿐이어도 명령 종류를 유지한다(서버가 검증한다)
+function newStep(type, explicit = false) {
+  if (type === "delay") return { type, ms: 500 };
+  if (type === "website") return { type, url: EXAMPLE_URL };
+  if (explicit && !isVscode()) {
+    const list = cmdList(), c = list.find((x) => x.available) || list[0];
+    if (c) return { type: "command", cid: c.cid, repoId: null };
+  }
+  return defaultStep();
+}
 function stepInput(m, t) {
   const s = curList(m)[Number(t.dataset.i)];
   if (!s) return;
@@ -229,7 +241,7 @@ function stepInput(m, t) {
 function stepChange(m, t) {
   const list = curList(m), i = Number(t.dataset.i), s = list[i];
   if (!s) return;
-  if (t.dataset.step === "type") list[i] = newStep(t.value);
+  if (t.dataset.step === "type") list[i] = newStep(t.value, true);
   else if (t.dataset.step === "cid") s.cid = t.value;
   S.focus = `[data-f="${t.dataset.f}"]`; render();
 }
@@ -251,7 +263,7 @@ function stepsFirstError(m) {
     if (list.length < min || list.length > MAX_STEPS) return { k, msg: `${pre}${rand ? "후보" : "단계"}는 ${min}~${MAX_STEPS}개여야 해요.`, f: "step-add" };
     for (let i = 0; i < list.length; i++) {
       const s = list[i], at = `${pre}${i + 1}번째: `;
-      if (s.type === "website" && urlError(s.url)) return { k, msg: at + urlError(s.url), f: `step-val:${i}` };
+      if (s.type === "website" && !m.legacy.has(s.url) && urlError(s.url)) return { k, msg: at + urlError(s.url), f: `step-val:${i}` };
       if (s.type === "delay" && !(Number.isInteger(s.ms) && s.ms >= 0 && s.ms <= 5000)) return { k, msg: `${at}지연은 0~5000ms 정수여야 해요.`, f: `step-val:${i}` };
       if (s.type === "command" && (isVscode() || !s.cid)) return { k, msg: `${at}이 프로파일에서는 명령을 묶음에 넣을 수 없어요.`, f: `step-type:${i}` };
     }
@@ -272,7 +284,7 @@ function applySteps(m) {
   touch();
   if (m.mode === "multi") b.action.steps = clean(m.lists.list);
   else if (m.mode === "random") b.action.choices = clean(m.lists.list);
-  else { b.action.first = clean(m.lists.first); b.action.second = clean(m.lists.second); }
+  else { b.action.first = clean(m.lists.first); b.action.second = clean(m.lists.second); delete S.sw[b.id]; }
   markDirty(); closeModal();
 }
 
@@ -500,6 +512,7 @@ async function pressProfile(b) {
     S.profile = next; S.layout = lay; Object.assign(S, cm); S.editDevice = S.device;
     localStorage.setItem(PROFILE_KEY, next.id);
     S.folderId = null; S.pageId = lay.pages[0]?.id || null; S.run = {}; S.sw = {}; S.hint = ""; resetEdit(true);
+    if (S.modal) { S.modal = null; if (history.state?.modal) history.back(); } // 이전 프로파일 버튼의 확인 창을 닫는다
     render();
   }, () => { if (seq === profileSeq) { fail("PC 연결 끊김"); goOffline(); } });
 }
