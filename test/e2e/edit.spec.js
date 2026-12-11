@@ -16,6 +16,8 @@ const puts = (d) => d.calls.filter((c) => c.method === 'PUT');
 const cell = (page, i) => page.locator(`[data-act="cell"][data-i="${i}"]`);
 const status = (page) => page.locator('.save-status');
 const putReply = (fn) => ({ reply: ({ method, path, n, body }) => (method === 'PUT' ? fn(n, body) : undefined) });
+// 프로파일 통합 메뉴(V1-D3)로 전환한다
+const pickProfile = async (page, id) => { await page.locator('[data-f="profile"]').click(); await page.locator(`[data-act="profile-switch"][data-id="${id}"]`).click(); };
 const conflict = { status: 409, body: { ok: false, error: '다른 곳에서 먼저 바뀌었어요. 다시 불러오세요.', code: 'LAYOUT_CONFLICT', revision: 7 } };
 
 // 페이지 1은 b1~b7(0~6번 칸). 10번 칸은 비어 있다.
@@ -139,8 +141,8 @@ test('AC13 저장 실패 중 접기·프로파일 전환은 되지 않고 실패
   await page.getByRole('button', { name: /사용 모드/ }).click();
   await expect(page.locator('.palette')).toBeVisible();
   await expect(status(page)).toContainText('저장에 실패했어요');
-  await page.getByLabel('프로파일').selectOption(second);
-  await expect(page.getByLabel('프로파일')).toHaveValue(PID);
+  await pickProfile(page, second);
+  await expect(page.locator('[data-f="profile"] .profile-trigger-name')).toHaveText('Studio One');
   expect(d.calls.some((c) => c.path === `/api/v1/profiles/${second}`)).toBe(false);
 });
 
@@ -289,7 +291,7 @@ test('프로파일 전환: 저장 뒤 다른 프로파일의 배치·명령을 �
   });
   await cell(page, 10).click();
   await page.getByRole('button', { name: '명령 실행' }).click();
-  await page.getByLabel('프로파일').selectOption(second);
+  await pickProfile(page, second);
   await expect(page.locator('.pages [data-act="page"]')).toHaveCount(1);
   expect(puts(d)).toHaveLength(1); // 전환 전에 남은 저장을 보냈다
   expect(await page.evaluate(() => localStorage.getItem('sds.profileId'))).toBe(second);
@@ -347,6 +349,7 @@ test('편집 모드에서는 키를 실행하지 않고, 사용 모드로 접으
   await expect(page.locator('.palette')).toHaveCount(0);
   expect(puts(d)).toHaveLength(1); // 접기 전에 즉시 저장했다
   await page.locator('[data-act="key"]').nth(7).click({ force: true });
+  await expect.poll(() => d.calls.some((c) => c.path === '/api/v1/press')).toBe(true); // 클릭 직후 요청이 기록되기를 기다린다(기존 경합)
   const press = d.calls.find((c) => c.path === '/api/v1/press');
   expect(press.body.revision).toBe(4);
 });
@@ -361,7 +364,7 @@ test('리뷰1 프로파일 전환 요청이 느린 사이 생긴 편집은 잃�
     profiles: [{ id: PID, name: 'Studio One', adapter: 'studio-one' }, { id: second, name: 'Second', adapter: 'studio-one' }],
     reply: ({ method, path }) => (method === 'GET' && path === `/api/v1/profiles/${second}` ? { gate, body: { ok: true, profile: other } } : undefined),
   });
-  await page.getByLabel('프로파일').selectOption(second);
+  await pickProfile(page, second);
   await cell(page, 10).click(); // 전환 응답을 기다리는 동안 편집
   await page.getByRole('button', { name: '명령 실행' }).click();
   release();
