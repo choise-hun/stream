@@ -95,6 +95,29 @@ test('AC10 PUT 409 → 내 편집 다시 적용: 409의 revision으로 내 배�
   expect(puts(d)[1].body.layout.pages[0].slots[10].action.cid).toBe('transport.play');
 });
 
+test('관문: 충돌 배치 재조회 중 추가한 편집은 늦은 응답이 지우지 않는다', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const profilePath = `/api/v1/profiles/${PID}`;
+  const d = await open(page, {
+    reply: ({ method, path, n }) => {
+      if (method === 'PUT') return conflict;
+      if (method === 'GET' && path === profilePath && n === 2) return { gate, body: { ok: true, profile: profileOf() } };
+    },
+  });
+  await cell(page, 10).click();
+  await page.getByRole('button', { name: '명령 실행' }).click();
+  await page.getByRole('button', { name: '최신 배치 불러오기' }).click();
+  await expect.poll(() => d.calls.filter((c) => c.path === profilePath).length).toBe(2);
+  await page.locator('[data-f="label"]').fill('응답 대기 중 새 편집');
+  const late = page.waitForResponse((r) => r.url().endsWith(profilePath));
+  release();
+  await late;
+  await expect(page.locator('.instruction')).toContainText('새 편집');
+  await expect(cell(page, 10).locator('strong')).toHaveText('응답 대기 중 새 편집');
+  await expect(page.getByRole('button', { name: '내 편집 다시 적용' })).toBeVisible();
+});
+
 test('AC11 PUT 500 → 다시 저장: 편집값 유지, 재요청 1회', async ({ page }) => {
   const d = await open(page, putReply((n) => (n === 1 ? { status: 500, body: { ok: false, error: '서버 문장', code: 'INTERNAL' } } : undefined)));
   await cell(page, 10).click();
