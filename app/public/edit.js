@@ -40,7 +40,9 @@ function resetEdit(all) {
 const touch = () => { S.undo = null; S.hint = ""; root.querySelector(".undo")?.remove(); };
 
 // ---------- 자동 저장 (D1-D6·D1-D7) ----------
+let editChangeSeq = 0;
 function markDirty() {
+  ++editChangeSeq;
   const sv = S.save;
   sv.dirty = true;
   if (sv.state === "conflict") return paintSave(); // 자동으로 덮지 않는다. 새 편집은 막지 않고 저장만 멈춘다
@@ -86,7 +88,7 @@ async function flushNow() {
   for (let n = 0; n < 6; n++) {
     if (sv.inflight) await sv.p;
     else if (sv.dirty && sv.state !== "conflict") await flushSave();
-    if (sv !== S.save) return true;
+    if (S.phase !== "board" || sv !== S.save) return false;
     if (sv.state === "conflict" || sv.state === "fail") return false;
     if (!sv.dirty && !sv.inflight) return true;
   }
@@ -109,15 +111,20 @@ function paintSave() {
   if (had) el.querySelector(`[data-f="${had}"]`)?.focus();
 }
 async function conflictReload() {
+  const sv = S.save, seq = editChangeSeq;
+  const isCurrent = () => S.phase === "board" && S.mode === "edit" && sv === S.save && sv.state === "conflict";
   await guard(async () => {
     const p = await call("GET", `/api/v1/profiles/${S.profile.id}`);
+    if (!isCurrent()) return;
+    if (seq !== editChangeSeq) { S.hint = "새 편집이 있어 배치를 다시 불러오지 않았어요."; return render(); }
     if (p.status !== 200) { S.save.msg = p.body.error || ""; S.save.state = "fail"; return paintSave(); }
     S.profile = p.body.profile; S.layout = S.profile.layouts[S.editDevice];
     if (!S.layout.pages.some((x) => x.id === S.pageId)) S.pageId = S.layout.pages[0]?.id || null;
     resetEdit(true); S.hint = ""; render();
-  }, goOffline);
+  }, () => { if (isCurrent() && seq === editChangeSeq) goOffline(); });
 }
 function conflictApply() {
+  ++editChangeSeq;
   const sv = S.save;
   S.profile.layouts[S.editDevice].revision = sv.rev; // 내 배치 전체로 최신 리비전을 덮어쓴다(Q4)
   sv.state = "saving"; sv.dirty = true;
@@ -134,10 +141,12 @@ async function toggleMode() {
     resetEdit(false);
     if (S.save.state === "saved") S.save.state = "idle";
   } else {
+    ++profileSeq;
     S.mode = "edit"; S.editDevice = S.device;
     stopAllTimers(); S.asleep = false; // 편집 중 타이머 정합성·잠자기 해제(D2-D12·D14). 밝기는 유지한다
     if (S.modal) closeModal(false); // 열려 있던 확인 창은 닫는다
   }
+  ++editProfileSeq;
   S.hint = "";
   for (const [id, r] of Object.entries(S.run)) if (r.state !== "busy") delete S.run[id];
   render();
@@ -431,8 +440,8 @@ function paletteView() {
     <h3>버튼 설정</h3>${body}<div class="save-status" aria-live="polite">${saveView()}</div></aside>`;
 }
 
-const dlgClose = () => iconBtn("close", "닫기", "modal-close").replace('data-f="modal-close"', 'data-f="close"');
-const dlg = (title, inner) => `<div class="overlay"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title"><div class="dialog-head"><h3 id="dlg-title">${esc(title)}</h3>${dlgClose()}</div>${inner}</section></div>`;
+const dlgClose = (locked) => iconBtn("close", "닫기", "modal-close", locked ? "disabled" : "").replace('data-f="modal-close"', 'data-f="close"');
+const dlg = (title, inner, locked = false) => `<div class="overlay"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title"><div class="dialog-head"><h3 id="dlg-title">${esc(title)}</h3>${dlgClose(locked)}</div>${inner}</section></div>`;
 function editDialog(m) {
   const L = S.layout, own = actionDialog(m) || profileDialog(m);
   if (own) return own;

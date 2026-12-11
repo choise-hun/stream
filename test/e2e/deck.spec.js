@@ -2,7 +2,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { mockApp } = require('./support/mock-app');
-const { deckRoutes, profileOf } = require('./support/deck-mock');
+const { deckRoutes, profileOf, PID } = require('./support/deck-mock');
 
 async function open(page, o) {
   const d = deckRoutes(o);
@@ -82,6 +82,30 @@ test('AC4 401 NOT_PAIRED는 연결 전 화면으로 간다', async ({ page }) =>
   await open(page, { reply: ({ method, path }) => (method === 'POST' && path === '/api/v1/press' ? { status: 401, body: { ok: false, error: 'x', code: 'NOT_PAIRED' } } : undefined) });
   await key(page, 'b1').click({ force: true });
   await expect(page.locator('#code')).toBeVisible();
+});
+
+test('관문: 사용 모드 배치 재조회 중 편집을 시작하면 응답이 새 편집을 덮지 않는다', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const profilePath = `/api/v1/profiles/${PID}`;
+  const d = await open(page, {
+    reply: ({ method, path, n }) => {
+      if (method === 'POST' && path === '/api/v1/press') return { status: 409, body: { ok: false, code: 'LAYOUT_CONFLICT' } };
+      if (method === 'GET' && path === profilePath && n === 2) return { gate, body: { ok: true, profile: profileOf() } };
+    },
+  });
+  await key(page, 'b1').click();
+  await expect.poll(() => d.calls.filter((c) => c.path === profilePath).length).toBe(2);
+  await page.getByRole('button', { name: /편집 모드/ }).click();
+  const cell = page.locator('[data-act="cell"][data-i="10"]');
+  await cell.click();
+  await page.getByRole('button', { name: '명령 실행' }).click();
+  const late = page.waitForResponse((r) => r.url().endsWith(profilePath));
+  release();
+  await late;
+  await expect(page.locator('.save-status')).toHaveText('저장됨');
+  await expect(cell.locator('strong')).toHaveText('재생 / 정지');
+  expect(d.calls.find((c) => c.method === 'PUT').body.layout.pages[0].slots[10].action.cid).toBe('transport.play');
 });
 
 test('AC4 사용할 수 없는 키는 요청 없이 이유를 보인다', async ({ page }) => {
