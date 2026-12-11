@@ -190,7 +190,7 @@ test('A6 중복 CID의 키도 다른 CID와 충돌하면 실행을 막는다', a
 test('명령 목록은 표시용 필드만 담고 키 정보를 내보내지 않는다', (t) => {
   const s = setup(t, { mapping: [{ key: 'Command+F1', cid: 'x' }, { key: 'Command+F2', cid: 'y', name: '이름', vendor: 3 }] });
   const [x, y] = s.adapters.get('studio-one').commands();
-  assert.deepEqual(x, { cid: 'x', adapter: 'studio-one', name: 'x', vendor: '', format: '', available: true, needsConfirm: false });
+  assert.deepEqual(x, { cid: 'x', adapter: 'studio-one', name: 'x', vendor: '', format: '', available: true, needsConfirm: false, needsRepo: false });
   assert.equal(y.name, '이름');
   assert.equal(y.vendor, '');
   assert.ok(!JSON.stringify([x, y]).includes('Command'));

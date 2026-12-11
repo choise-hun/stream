@@ -14,8 +14,10 @@ const TYPE_ICONS = { command: "command", folder: "folder", page: "page", website
 const S = {
   phase: "checking", slow: false, error: "", // checking·pair·connFail·loading·corrupt·noProfile·board
   code: "", pairBusy: false, pairMsg: "", pairErr: false,
-  profile: null, layout: null, device: detectDevice(), cmds: new Map(), repos: null,
+  profile: null, profiles: [], layout: null, device: detectDevice(), editDevice: null, cmds: new Map(), repos: null,
   pageId: null, mode: "use", offline: false, hint: "", run: {}, modal: null, focus: "",
+  sel: null, armed: false, swap: false, undo: null, menu: false, // 편집 모드(edit.js)
+  save: { state: "idle", dirty: false, inflight: false, timer: 0, msg: "", rev: 0 },
 };
 let slowTimer = 0;
 
@@ -81,6 +83,7 @@ async function loadAll(attempt = 0) {
     if (list.status !== 200) return enter("corrupt", list.body.error || "프로파일 목록을 읽지 못했어요.");
     const profiles = list.body.profiles || [];
     if (!profiles.length) return enter("noProfile");
+    S.profiles = profiles;
     const saved = localStorage.getItem(PROFILE_KEY);
     const id = (profiles.find((p) => p.id === saved) || profiles[0]).id;
     const p = await call("GET", `/api/v1/profiles/${id}`);
@@ -91,28 +94,31 @@ async function loadAll(attempt = 0) {
     if (!S.layout) return enter("corrupt", "이 기기 종류의 배치가 없어요.");
     localStorage.setItem(PROFILE_KEY, S.profile.id);
     await loadCommands();
-    S.pageId = S.layout.pages[0]?.id || null; S.mode = "use"; S.run = {}; S.hint = ""; S.offline = false;
+    S.pageId = S.layout.pages[0]?.id || null; S.mode = "use"; S.editDevice = S.device; S.run = {}; S.hint = ""; S.offline = false;
+    resetEdit(true);
     enter("board");
   }, () => enter("connFail"));
 }
 
 // 명령 목록과 저장소 목록(④). 저장소 목록이 손상이면 저장소가 필요한 버튼만 "연결 안 됨"이 된다.
-async function loadCommands() {
-  const c = await call("GET", `/api/v1/commands?adapter=${encodeURIComponent(S.profile.adapter)}`);
-  S.cmds = new Map((c.body.commands || []).map((x) => [x.cid, x]));
-  S.repos = null;
-  if (S.profile.adapter === "vscode") {
+async function fetchCommands(profile) {
+  const c = await call("GET", `/api/v1/commands?adapter=${encodeURIComponent(profile.adapter)}`);
+  const out = { cmds: new Map((c.body.commands || []).map((x) => [x.cid, x])), repos: null };
+  if (profile.adapter === "vscode") {
     const r = await call("GET", "/api/v1/repos");
-    S.repos = r.status === 200 ? new Map((r.body.repos || []).map((x) => [x.repoId, x.name])) : null;
+    out.repos = r.status === 200 ? new Map((r.body.repos || []).map((x) => [x.repoId, x.name])) : null;
   }
+  return out;
 }
+async function loadCommands() { Object.assign(S, await fetchCommands(S.profile)); }
 // 배치를 다시 읽는다(③). 자동으로 다시 실행하지 않는다.
 async function reloadLayout() {
+  if (S.mode === "edit" || S.save.dirty) return; // 편집 중에는 저장되지 않은 편집을 덮지 않는다(충돌은 저장 경로가 처리)
   await guard(async () => {
     const p = await call("GET", `/api/v1/profiles/${S.profile.id}`);
     if (p.status === 404) { localStorage.removeItem(PROFILE_KEY); return loadAll(); }
     if (p.status !== 200) return;
-    S.profile = p.body.profile; S.layout = S.profile.layouts[S.device];
+    S.profile = p.body.profile; S.layout = S.profile.layouts[S.mode === "edit" ? S.editDevice : S.device];
     if (!S.layout.pages.some((x) => x.id === S.pageId)) S.pageId = S.layout.pages[0]?.id || null;
     render();
   }, goOffline);
@@ -130,6 +136,7 @@ async function reconnect() {
     S.offline = false; // 필요한 요청이 모두 끝난 뒤에만 끊김 상태를 푼다
     for (const [id, r] of Object.entries(S.run)) if (r.stalled) { r.stalled = false; poll(id, r); }
     render();
+    if (S.save.dirty && S.save.state === "fail") flushSave(); // 저장 안 된 편집은 다시 보낸다
   }, () => { S.offline = true; render(); }); // 중간에 끊기면 다시 시도할 수 있게 유지
 }
 addEventListener("online", reconnect);
@@ -163,7 +170,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FAIL_TEXT = { LAYOUT_CONFLICT: "배치를 다시 불러왔어요", NOT_FOUND: "배치를 다시 불러왔어요", COMMAND_UNAVAILABLE: "연결 안 됨", ADAPTER_MISMATCH: "연결 안 됨", ALREADY_RUNNING: "이미 실행 중", QUEUE_FULL: "잠시 뒤 다시", TARGET_NOT_FOREGROUND: "키를 보내지 않았어요", INPUT_FAILED: "입력 실패", EXECUTION_TIMEOUT: "시간 초과" };
 
 async function press(id, confirmToken) {
-  if (S.mode === "edit") return; // 편집 모드의 칸 선택은 D1b
+  if (S.mode === "edit") return; // 편집 모드의 칸 선택은 edit.js
   const b = findButton(id);
   if (!b) return;
   const off = disabledInfo(b);
@@ -195,8 +202,8 @@ async function settle(id, mine, status, body, wasConfirm) {
     delete S.run[id];
     if (S.mode === "edit") return render(); // 편집 모드로 바뀐 뒤 도착한 확인 요청은 열지 않는다
     const c = body.confirm || {};
-    S.modal = { id, token: c.token, title: body.error, files: c.files || [], note: wasConfirm ? "변경 내용이 바뀌었어요. 다시 확인하세요." : "", busy: false };
-    if (!wasConfirm) history.pushState({ modal: 1 }, "");
+    const next = { id, token: c.token, title: body.error, files: c.files || [], note: wasConfirm ? "변경 내용이 바뀌었어요. 다시 확인하세요." : "", busy: false };
+    if (wasConfirm) S.modal = next; else openModal(next);
     S.focus = '[data-f="close"]';
   } else {
     if (S.modal?.id === id) closeModal(false);
@@ -232,14 +239,20 @@ async function poll(id, mine) {
 }
 
 // ---------- 확인 창 ----------
+const backFocus = (m) => (m.back || `[data-f="key:${m.id}"]`);
+function openModal(m) {
+  if (!history.state?.modal) history.pushState({ modal: 1 }, "");
+  S.modal = m;
+}
 function closeModal(restore = true) {
-  const id = S.modal?.id;
+  const m = S.modal;
+  if (m?.prev) { S.modal = m.prev; S.focus = backFocus(m); return render(); } // 겹친 창은 아래 창으로 돌아간다
   S.modal = null;
   if (history.state?.modal) history.back();
-  if (restore) S.focus = `[data-f="key:${id}"]`;
+  if (restore && m) S.focus = backFocus(m);
   render();
 }
-addEventListener("popstate", () => { if (S.modal) { const id = S.modal.id; S.modal = null; S.focus = `[data-f="key:${id}"]`; render(); } });
+addEventListener("popstate", () => { if (S.modal) { S.focus = backFocus(S.modal); S.modal = null; render(); } });
 function confirmRun() {
   const m = S.modal;
   if (!m || m.busy) return;
@@ -264,13 +277,14 @@ function messageView(title, text, buttonLabel, act) {
 function frame(bodyHtml, withToggle) {
   const edit = S.mode === "edit";
   const toggle = withToggle ? iconBtn(edit ? "panel" : "pencil", edit ? "사이드바 접기 · 사용 모드" : "사이드바 펼치기 · 편집 모드", "toggle", `aria-expanded="${edit}"`) : "";
-  return `<div class="app${edit ? " is-edit" : ""}"><header class="bar">${toggle}${!edit && S.profile && withToggle ? `<strong class="profile">${esc(S.profile.name)}</strong>` : ""}</header>${bodyHtml}</div>`;
+  const head = edit && withToggle ? editHeader() : !edit && S.profile && withToggle ? `<strong class="profile">${esc(S.profile.name)}</strong>` : "";
+  return `<div class="app${edit ? " is-edit" : ""}"><header class="bar">${toggle}${head}</header>${bodyHtml}</div>`;
 }
 function keyView(b, i) {
+  if (S.mode === "edit") return editKeyView(b, i);
   if (!b) return `<button class="key empty" type="button" disabled aria-label="${i + 1}번 빈 칸" data-align-group="keys:height"></button>`;
   const r = S.run[b.id];
-  const edit = S.mode === "edit";
-  const off = edit ? null : disabledInfo(b);
+  const off = disabledInfo(b);
   const text = r ? r.text : off?.text || "";
   const busy = r?.state === "busy";
   const aria = off || busy ? ' aria-disabled="true"' : "";
@@ -284,16 +298,17 @@ function boardView() {
   const edit = S.mode === "edit";
   const cells = Array.from({ length: cols * rows }, (_, i) => keyView(page?.slots[i] || null, i)).join("");
   const empty = !page || !page.slots.some(Boolean);
-  const hint = S.hint || (empty ? (edit ? "버튼 편집은 아직 준비 중이에요." : "사이드바를 열어 첫 동작을 넣으세요.") : "");
-  const notice = S.offline ? `<div class="notice"><span class="negative">에이전트에 연결되지 않았어요.</span><button type="button" data-act="reconnect" data-f="reconnect">다시 연결</button></div>` : "";
+  const hint = S.hint || (empty ? (edit ? "빈 칸을 누르고 ‘명령 실행’을 고르세요." : "사이드바를 열어 첫 동작을 넣으세요.") : "");
+  const notice = (S.offline ? `<div class="notice"><span class="negative">에이전트에 연결되지 않았어요.</span><button type="button" data-act="reconnect" data-f="reconnect">다시 연결</button></div>` : "") + (edit ? undoView() : "");
   const tabs = S.layout.pages.map((p, i) => `<button type="button" title="${esc(p.name)}" aria-label="${esc(p.name)}" data-act="page" data-id="${esc(p.id)}" data-f="page:${esc(p.id)}"${p.id === page?.id ? ' aria-current="page"' : ""}>${String(i + 1).padStart(2, "0")}</button>`).join("");
-  const pages = `<nav class="pages" aria-label="페이지" data-align-group="deck:top"><button class="rail left" type="button" aria-label="이전 페이지 목록" title="이전 페이지 목록" data-act="rail-left" hidden>${iconSvg("chevL")}</button><div class="page-list">${tabs}</div><button class="rail right" type="button" aria-label="다음 페이지 목록" title="다음 페이지 목록" data-act="rail-right" hidden>${iconSvg("chevR")}</button></nav>`;
-  const palette = edit ? `<aside class="palette" aria-label="편집 사이드바" data-align-group="deck:top"><h3>동작</h3><p>버튼 편집은 아직 준비 중이에요.</p><div class="save-status" aria-live="polite"></div></aside>` : "";
+  const pages = `<nav class="pages" aria-label="페이지"${edit ? ' data-align-group="deck:top"' : ""}><div class="page-wrap"><button class="rail left" type="button" aria-label="이전 페이지 목록" title="이전 페이지 목록" data-act="rail-left" hidden>${iconSvg("chevL")}</button><div class="page-list">${tabs}</div><button class="rail right" type="button" aria-label="다음 페이지 목록" title="다음 페이지 목록" data-act="rail-right" hidden>${iconSvg("chevR")}</button></div>${edit ? pageTools() : ""}</nav>`;
+  const palette = edit ? paletteView() : "";
   return frame(`<div class="layout">${palette}<div class="work">${pages}<div class="surface">${notice}${hint ? `<p class="instruction" role="status">${esc(hint)}</p>` : ""}<div class="keys" style="--cols:${cols}" aria-label="버튼 격자">${cells}</div></div></div></div>`, true);
 }
 function modalView() {
   const m = S.modal;
   if (!m) return "";
+  if (m.kind) return editDialog(m);
   const list = m.files.length ? `<ul>${m.files.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : "";
   return `<div class="overlay"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title"><div class="dialog-head"><h3 id="dlg-title">${esc(m.title)}</h3>${iconBtn("close", "닫기", "modal-close").replace('data-f="modal-close"', 'data-f="close"')}</div>
     ${list}${m.note ? `<p class="negative" role="status">${esc(m.note)}</p>` : ""}<div class="foot"><button class="primary" type="button" data-act="confirm-run" data-f="confirm-run" ${m.busy ? "disabled" : ""}>${m.busy ? "저장하는 중…" : "원격에 저장"}</button></div></section></div>`;
@@ -302,6 +317,7 @@ function modalView() {
 function render() {
   const active = document.activeElement;
   const focusKey = active && root.contains(active) ? active.dataset.f : "";
+  const caret = active && active.setSelectionRange && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
   const scroll = root.querySelector(".page-list")?.scrollLeft || 0;
   const wait = (text) => frame(`<main class="center"><p class="wait" role="status">${S.slow ? text : ""}</p></main>`, false);
   let html;
@@ -325,6 +341,7 @@ function render() {
   const target = (S.focus && root.querySelector(S.focus)) || (focusKey ? [...root.querySelectorAll("[data-f]")].find((e) => e.dataset.f === focusKey) : null);
   S.focus = "";
   target?.focus({ preventScroll: true });
+  if (caret && target?.dataset.f === focusKey && target.setSelectionRange) try { target.setSelectionRange(...caret); } catch { /* 숫자 입력 등은 선택 범위가 없다 */ }
 }
 // 가로 레일: 이동할 수 있는 쪽의 원형 버튼만 보인다.
 function updateRails() {
@@ -342,17 +359,8 @@ root.addEventListener("click", (e) => {
   if (!el) return;
   const act = el.dataset.act;
   if (act === "key") return press(el.dataset.id);
-  if (act === "page") {
-    S.pageId = el.dataset.id; S.hint = "";
-    for (const [id, r] of Object.entries(S.run)) if (r.state !== "busy") delete S.run[id];
-    return render();
-  }
-  if (act === "toggle") {
-    S.mode = S.mode === "edit" ? "use" : "edit"; S.hint = "";
-    if (S.mode === "edit" && S.modal) closeModal(false); // 열려 있던 확인 창은 닫는다
-    for (const [id, r] of Object.entries(S.run)) if (r.state !== "busy") delete S.run[id];
-    return render();
-  }
+  if (act === "page") return gotoPage(el.dataset.id);
+  if (act === "toggle") return toggleMode();
   if (act === "reconnect") return reconnect();
   if (act === "retry") return loadAll();
   if (act === "modal-close") return closeModal();
@@ -360,11 +368,16 @@ root.addEventListener("click", (e) => {
   if (act === "rail-left" || act === "rail-right") {
     const list = root.querySelector(".page-list");
     list.scrollBy({ left: (act === "rail-left" ? -1 : 1) * list.clientWidth * 0.8, behavior: "smooth" });
+    return;
   }
+  editClick(act, el);
 });
-root.addEventListener("input", (e) => { if (e.target.id === "code") S.code = e.target.value; });
+// 메뉴 밖의 빈 곳을 눌러도 닫는다
+root.addEventListener("click", (e) => { if (S.menu && !e.target.closest("[data-act]") && !e.target.closest(".menu")) { S.menu = false; render(); } });
+root.addEventListener("change", (e) => editChange(e.target));
+root.addEventListener("input", (e) => { if (e.target.id === "code") S.code = e.target.value; else editInput(e.target); });
 root.addEventListener("submit", async (e) => {
-  if (e.target.dataset.form !== "pair") return;
+  if (e.target.dataset.form !== "pair") return editSubmit(e);
   e.preventDefault();
   S.pairBusy = true; S.pairMsg = "연결하는 중…"; S.pairErr = false; render();
   const fail = (text) => { S.pairBusy = false; S.pairMsg = text; S.pairErr = true; S.focus = '[data-f="code"]'; render(); };
@@ -375,10 +388,13 @@ root.addEventListener("submit", async (e) => {
   }, () => fail("PC에 연결하지 못했어요. 에이전트가 켜져 있는지 확인하세요."));
 });
 document.addEventListener("keydown", (e) => {
-  if (!S.modal) return;
+  if (!S.modal) {
+    if (e.key === "Escape" && S.menu) { e.preventDefault(); S.menu = false; S.focus = '[data-f="menu-btn"]'; render(); }
+    return;
+  }
   if (e.key === "Escape") { e.preventDefault(); return closeModal(); }
   if (e.key !== "Tab") return; // 창 안에서만 Tab이 돈다(S-03)
-  const items = [...root.querySelectorAll(".dialog button:not(:disabled)")];
+  const items = [...root.querySelectorAll(".dialog button:not(:disabled), .dialog input:not(:disabled), .dialog select:not(:disabled)")];
   if (!items.length) return;
   const i = items.indexOf(document.activeElement);
   const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i === items.length - 1 ? 0 : i + 1);

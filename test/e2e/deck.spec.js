@@ -194,7 +194,7 @@ test('모드 전환 1회: 펼치기 → 접기, 편집에서는 키를 실행하
   const d = await open(page, {});
   await page.getByRole('button', { name: /편집 모드/ }).click();
   await expect(page.locator('.palette')).toBeVisible();
-  await key(page, 'b1').click({ force: true });
+  await page.locator('[data-act="cell"][data-i="0"]').click(); // 편집에서 칸을 누르면 선택만 한다
   expect(presses(d)).toHaveLength(0);
   await page.getByRole('button', { name: /사용 모드/ }).click();
   await expect(page.locator('.palette')).toHaveCount(0);
