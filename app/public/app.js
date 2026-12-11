@@ -6,10 +6,9 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const NET = { net: true }; // 네트워크 오류(서버가 응답하지 못함)
 const STOP = { stop: true }; // 연결 전 상태로 넘어가 이어 처리하지 않음
 const PROFILE_KEY = "sds.profileId";
-// 기기에서 처리하는 동작(D2 전까지 이 화면에서는 실행하지 않는다, D1-D14)
-const DEVICE_ONLY = ["folder", "profile", "page", "pageIndicator", "timer", "brightness", "sleep"];
+// 기기에서 처리하는 동작 7종(DEVICE_ONLY)과 동작 목록·설정 폼은 actions.js
 const TYPE_NAMES = { command: "명령 실행", folder: "폴더", profile: "프로파일 전환", page: "페이지로 이동", pageIndicator: "페이지 표시기", multi: "다중 동작", multiSwitch: "다중 동작 스위치", random: "무작위 동작", timer: "타이머", brightness: "밝기", sleep: "잠자기", website: "웹사이트", hotkeySwitch: "단축키 전환" };
-const TYPE_ICONS = { command: "command", folder: "folder", page: "page", website: "link", multi: "layers", multiSwitch: "layers", random: "layers", hotkeySwitch: "command" };
+const TYPE_ICONS = { command: "command", folder: "folder", profile: "profile", page: "page", pageIndicator: "gauge", multi: "layers", multiSwitch: "layers", random: "layers", timer: "timer", brightness: "sun", sleep: "moon", website: "link", hotkeySwitch: "command" };
 
 const S = {
   phase: "checking", slow: false, error: "", // checking·pair·connFail·loading·corrupt·noProfile·board
@@ -17,6 +16,8 @@ const S = {
   profile: null, profiles: [], layout: null, device: detectDevice(), editDevice: null, cmds: new Map(), repos: null,
   pageId: null, mode: "use", offline: false, hint: "", run: {}, modal: null, focus: "",
   sel: null, armed: false, swap: false, undo: null, menu: false, // 편집 모드(edit.js)
+  folderId: null, folderRet: "", draft: null, groupsOpen: { basic: true, bundle: false, device: false }, // 폴더·설정 입력 중간값·동작 목록 펼침(actions.js)
+  timers: {}, sw: {}, dimLevel: 100, asleep: false, sleepBack: "", // 기기 동작 상태: 타이머·스위치 다음 쪽·밝기·잠자기
   save: { state: "idle", dirty: false, inflight: false, timer: 0, msg: "", rev: 0 },
 };
 let slowTimer = 0;
@@ -94,6 +95,7 @@ async function loadAll(attempt = 0) {
     if (!S.layout) return enter("corrupt", "이 기기 종류의 배치가 없어요.");
     localStorage.setItem(PROFILE_KEY, S.profile.id);
     await loadCommands();
+    stopAllTimers(); S.folderId = null; S.sw = {};
     S.pageId = S.layout.pages[0]?.id || null; S.mode = "use"; S.editDevice = S.device; S.run = {}; S.hint = ""; S.offline = false;
     resetEdit(true);
     enter("board");
@@ -148,13 +150,19 @@ const findButton = (id) => [...S.layout.pages, ...(S.layout.folders || [])].flat
 
 function keyName(b) {
   if (b.label) return b.label;
-  if (b.action.type === "command") return S.cmds.get(b.action.cid)?.name || b.action.cid;
-  return TYPE_NAMES[b.action.type] || b.action.type;
+  const a = b.action;
+  if (a.type === "command") return S.cmds.get(a.cid)?.name || a.cid;
+  if (a.type === "folder") return folderList().find((f) => f.id === a.folderId)?.name || TYPE_NAMES.folder;
+  if (a.type === "profile") return S.profiles.find((p) => p.id === a.profileId)?.name || TYPE_NAMES.profile;
+  if (a.type === "page") return S.layout.pages.find((p) => p.id === a.pageId)?.name || TYPE_NAMES.page;
+  if (a.type === "brightness") return `밝기 ${a.level}%`;
+  if (a.type === "website") { try { return new URL(a.url).hostname; } catch { return TYPE_NAMES.website; } }
+  return TYPE_NAMES[a.type] || a.type;
 }
 // 누를 수 없는 이유: { text: 키 안 짧은 문구, reason: 안내 줄 문장 } 또는 null
 function disabledInfo(b) {
   const a = b.action;
-  if (DEVICE_ONLY.includes(a.type)) return { text: "아직 이 화면에서 쓸 수 없어요", reason: "이 동작은 아직 이 화면에서 쓸 수 없어요." };
+  if (DEVICE_ONLY.includes(a.type)) return deviceOff(a);
   if (S.offline) return { text: "PC 연결 끊김", reason: "에이전트에 연결되지 않았어요. 다시 연결하세요." };
   if (a.type === "command") {
     const cmd = S.cmds.get(a.cid);
@@ -176,6 +184,7 @@ async function press(id, confirmToken) {
   const off = disabledInfo(b);
   if (off) { S.hint = off.reason; return render(); }
   if (S.run[id]?.state === "busy" && !confirmToken) return; // 같은 키 연타 방지(S-14)
+  if (DEVICE_ONLY.includes(b.action.type)) return pressDevice(b); // 기기 동작은 서버로 보내지 않는다
   S.hint = "";
   const mine = (S.run[id] = { state: "busy", text: "" });
   setTimeout(() => { if (S.run[id] === mine && mine.state === "busy" && !mine.text) { mine.text = "처리 중"; render(); } }, 1000);
@@ -193,6 +202,7 @@ async function settle(id, mine, status, body, wasConfirm) {
   const fail = (text, hint) => { mine.state = "fail"; mine.text = text; if (hint) S.hint = hint; };
   if (status === 200) {
     mine.state = "ok"; mine.text = "실행됨";
+    if (body.state === 0 || body.state === 1) S.sw[id] = body.state; // 스위치가 다음에 실행할 쪽
     setTimeout(() => { if (S.run[id] === mine && mine.text === "실행됨") { delete S.run[id]; render(); } }, 2000);
   } else if (status === 202) {
     if (S.modal?.id === id) closeModal(false);
@@ -285,23 +295,25 @@ function keyView(b, i) {
   if (!b) return `<button class="key empty" type="button" disabled aria-label="${i + 1}번 빈 칸" data-align-group="keys:height"></button>`;
   const r = S.run[b.id];
   const off = disabledInfo(b);
-  const text = r ? r.text : off?.text || "";
+  const dev = deviceText(b);
+  const bare = b.action.type === "pageIndicator" && !b.label && !r; // 이름이 없는 표시기는 번호만 크게 보인다
+  const text = bare ? "" : r ? r.text : off?.text || dev;
   const busy = r?.state === "busy";
   const aria = off || busy ? ' aria-disabled="true"' : "";
   const icon = TYPE_ICONS[b.action.type] || "action";
   return `<button class="key" type="button" data-act="key" data-id="${esc(b.id)}" data-f="key:${esc(b.id)}"${aria}${r ? ` data-run="${r.state}"` : ""} data-align-group="keys:height">
-    ${iconSvg(icon)}<span class="key-copy"><strong>${esc(keyName(b))}</strong>${text ? `<span class="key-state" role="status">${esc(text)}</span>` : ""}</span></button>`;
+    ${iconSvg(icon)}<span class="key-copy"><strong${bare ? ' class="mono"' : ""}>${esc(bare ? dev : keyName(b))}</strong>${text ? `<span class="key-state"${text === dev ? "" : ' role="status"'}>${esc(text)}</span>` : ""}</span></button>`;
 }
 function boardView() {
-  const page = pageOf();
+  const page = pageOf(), group = activeGroup(), inFolder = !!S.folderId;
   const { cols, rows } = S.layout;
   const edit = S.mode === "edit";
-  const cells = Array.from({ length: cols * rows }, (_, i) => keyView(page?.slots[i] || null, i)).join("");
-  const empty = !page || !page.slots.some(Boolean);
-  const hint = S.hint || (empty ? (edit ? "빈 칸을 누르고 ‘명령 실행’을 고르세요." : "사이드바를 열어 첫 동작을 넣으세요.") : "");
+  const cells = Array.from({ length: cols * rows }, (_, i) => keyView(group?.slots[i] || null, i)).join("");
+  const empty = !group || !group.slots.some(Boolean);
+  const hint = S.hint || (empty ? (inFolder ? (edit ? "이 폴더는 비어 있어요. 빈 칸을 누르고 동작을 고르세요." : "이 폴더는 비어 있어요. 사이드바를 열어 동작을 넣으세요.") : edit ? "빈 칸을 누르고 ‘명령 실행’을 고르세요." : "사이드바를 열어 첫 동작을 넣으세요.") : "");
   const notice = (S.offline ? `<div class="notice"><span class="negative">에이전트에 연결되지 않았어요.</span><button type="button" data-act="reconnect" data-f="reconnect">다시 연결</button></div>` : "") + (edit ? undoView() : "");
   const tabs = S.layout.pages.map((p, i) => `<button type="button" title="${esc(p.name)}" aria-label="${esc(p.name)}" data-act="page" data-id="${esc(p.id)}" data-f="page:${esc(p.id)}"${p.id === page?.id ? ' aria-current="page"' : ""}>${String(i + 1).padStart(2, "0")}</button>`).join("");
-  const pages = `<nav class="pages" aria-label="페이지"${edit ? ' data-align-group="deck:top"' : ""}><div class="page-wrap"><button class="rail left" type="button" aria-label="이전 페이지 목록" title="이전 페이지 목록" data-act="rail-left" hidden>${iconSvg("chevL")}</button><div class="page-list">${tabs}</div><button class="rail right" type="button" aria-label="다음 페이지 목록" title="다음 페이지 목록" data-act="rail-right" hidden>${iconSvg("chevR")}</button></div>${edit ? pageTools() : ""}</nav>`;
+  const pages = inFolder ? folderBar(edit) : `<nav class="pages" aria-label="페이지"${edit ? ' data-align-group="deck:top"' : ""}><div class="page-wrap"><button class="rail left" type="button" aria-label="이전 페이지 목록" title="이전 페이지 목록" data-act="rail-left" hidden>${iconSvg("chevL")}</button><div class="page-list">${tabs}</div><button class="rail right" type="button" aria-label="다음 페이지 목록" title="다음 페이지 목록" data-act="rail-right" hidden>${iconSvg("chevR")}</button></div>${edit ? pageTools() : ""}</nav>`;
   const palette = edit ? paletteView() : "";
   return frame(`<div class="layout">${palette}<div class="work">${pages}<div class="surface">${notice}${hint ? `<p class="instruction" role="status">${esc(hint)}</p>` : ""}<div class="keys" style="--cols:${cols}" aria-label="버튼 격자">${cells}</div></div></div></div>`, true);
 }
@@ -330,7 +342,7 @@ function render() {
     case "loading": html = wait("배치를 불러오는 중…"); break;
     default: html = `<main class="center"><p class="wait" role="status">${S.slow ? "PC에 연결하는 중…" : ""}</p></main>`;
   }
-  root.innerHTML = `<div id="shell"${S.modal ? " inert" : ""}>${html}</div>${modalView()}`;
+  root.innerHTML = `<div id="shell"${S.modal || S.asleep ? " inert" : ""}>${html}</div>${modalView()}${overlaysView()}`;
   const list = root.querySelector(".page-list");
   if (list) {
     list.scrollLeft = scroll;
@@ -394,7 +406,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") { e.preventDefault(); return closeModal(); }
   if (e.key !== "Tab") return; // 창 안에서만 Tab이 돈다(S-03)
-  const items = [...root.querySelectorAll(".dialog button:not(:disabled), .dialog input:not(:disabled), .dialog select:not(:disabled)")];
+  const items = [...root.querySelectorAll(".dialog button:not(:disabled), .dialog input:not(:disabled), .dialog select:not(:disabled), .dialog [data-step-i]")];
   if (!items.length) return;
   const i = items.indexOf(document.activeElement);
   const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i === items.length - 1 ? 0 : i + 1);

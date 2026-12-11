@@ -110,6 +110,46 @@ h4 { margin: 0; font-family: var(--font-display); font-size: 14px; font-weight: 
 .devices li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mono { font-family: var(--font-mono); }
 
+/* 동작 목록 3그룹 (V1-D2 Q1-A) */
+.agroup { display: grid; gap: 4px; min-width: 0; }
+.agroup summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; list-style: none; font-family: var(--font-display); font-size: 14px; font-weight: 700; }
+.agroup summary::-webkit-details-marker { display: none; }
+.agroup summary::after { content: "+"; font-family: var(--font-mono); font-size: 16px; color: var(--muted); }
+.agroup[open] summary::after { content: "−"; }
+.alist { display: grid; gap: 4px; min-width: 0; }
+.palette .action { height: auto; padding: 6px 10px; line-height: 1.25; }
+.palette .action .icon { width: 18px; height: 18px; }
+.settings .note { overflow-wrap: anywhere; }
+.settings .negative:empty { display: none; }
+.settings [aria-invalid="true"], .dialog [aria-invalid="true"] { border-color: var(--bad); }
+.preview, .settings .mono { font-family: var(--font-mono); }
+
+/* 폴더 바 (Q3-A): 페이지 줄 자리에 ‹ 폴더 이름 … ⋯ */
+.folder-bar { gap: 8px; }
+.folder-title { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+
+/* 단계 편집 창 (Q2-A): 손잡이·화살표 없는 행을 끌어 놓는다 */
+.tabs { display: flex; gap: 8px; }
+.tabs button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.dialog .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; }
+.step { display: grid; grid-template-columns: 32px minmax(0, 1fr) 44px; align-items: center; gap: 4px; min-width: 0; padding: 4px 0; border-radius: var(--radius-block); background: transparent; }
+.step:hover { background: var(--surface2); }
+.step.dragging { background: var(--select-bg); }
+.step.drop-before { box-shadow: inset 0 1px 0 var(--fill1); }
+.step.drop-after { box-shadow: inset 0 -1px 0 var(--fill1); }
+.step-no { display: grid; place-items: center; min-height: 44px; font-family: var(--font-mono); font-size: 13px; color: var(--muted); user-select: none; touch-action: none; }
+.step-body { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.step-body select { flex: 0 0 112px; width: 112px; }
+.step-body input, .step-body > select:last-child { flex: 1 1 120px; width: auto; min-width: 0; }
+.step-body .with-unit { display: flex; align-items: center; gap: 8px; flex: 1 1 120px; min-width: 0; }
+.step-body .with-unit input { flex: 1 1 auto; }
+.step-body .unit { color: var(--muted); font-size: 13px; }
+.steps-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+
+/* 밝기·잠자기 덮개 (D2-D13): 색은 토큰 --ink, 투명도만 바꾼다 */
+.dim-overlay { position: fixed; inset: 0; z-index: 4; background: var(--ink); pointer-events: none; }
+.sleep-overlay { position: fixed; inset: 0; z-index: 10; background: var(--ink); }
+
 /* 폭별 */
 @media (min-width: 600px) { :root { --sidebar: 228px; } .surface { padding: 20px; } .key { min-height: 94px; } .is-edit .key { min-height: 82px; } }
 @media (min-width: 1000px) { :root { --sidebar: 264px; } }

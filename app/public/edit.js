@@ -5,8 +5,8 @@ const DEVICE_LABELS = { phone: "폰", tablet: "태블릿", desktop: "데스크�
 const MAX_PAGES = 50;
 const ID_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const isLoopback = () => ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-const selectedPage = () => (S.sel && S.sel.pageId === S.pageId ? pageOf() : null);
-const selectedButton = () => selectedPage()?.slots[S.sel.i] || null;
+const selectedGroup = () => { const g = activeGroup(); return S.sel && g && S.sel.groupId === g.id ? g : null; };
+const selectedButton = () => selectedGroup()?.slots[S.sel.i] || null;
 
 // ---------- ID·배치 도우미 ----------
 function takenIds(L) {
@@ -34,7 +34,7 @@ const clearDangling = (L) => { const refs = danglingRefs(L, new Set(L.pages.map(
 
 // ---------- 편집 상태 ----------
 function resetEdit(all) {
-  S.sel = null; S.armed = false; S.swap = false; S.undo = null; S.menu = false;
+  S.sel = null; S.armed = false; S.swap = false; S.undo = null; S.menu = false; S.draft = null;
   if (all) { clearTimeout(S.save.timer); S.save = { state: "idle", dirty: false, inflight: false, timer: 0, msg: "", rev: 0, p: null }; }
 }
 const touch = () => { S.undo = null; S.hint = ""; root.querySelector(".undo")?.remove(); };
@@ -135,6 +135,7 @@ async function toggleMode() {
     if (S.save.state === "saved") S.save.state = "idle";
   } else {
     S.mode = "edit"; S.editDevice = S.device;
+    stopAllTimers(); S.asleep = false; // 편집 중 타이머 정합성·잠자기 해제(D2-D12·D14). 밝기는 유지한다
     if (S.modal) closeModal(false); // 열려 있던 확인 창은 닫는다
   }
   S.hint = "";
@@ -142,7 +143,7 @@ async function toggleMode() {
   render();
 }
 function gotoPage(id) {
-  S.pageId = id; S.hint = ""; resetEdit(false);
+  S.pageId = id; S.folderId = null; S.sw = {}; S.hint = ""; resetEdit(false);
   for (const [k, r] of Object.entries(S.run)) if (r.state !== "busy") delete S.run[k];
   render();
 }
@@ -151,7 +152,7 @@ async function switchDevice(d) {
   if (!(await flushNow())) return render();
   const lay = S.profile.layouts[d];
   if (!lay) { S.hint = "이 기기 종류의 배치가 없어요."; return render(); }
-  S.editDevice = d; S.layout = lay; S.pageId = lay.pages[0]?.id || null; S.hint = ""; resetEdit(false);
+  S.editDevice = d; S.layout = lay; S.pageId = lay.pages[0]?.id || null; S.folderId = null; S.sw = {}; S.hint = ""; resetEdit(false);
   if (S.save.state === "saved") S.save.state = "idle";
   render();
 }
@@ -166,66 +167,66 @@ async function switchProfile(id) {
     const cm = await fetchCommands(next);
     // 요청이 느리던 사이 편집이 생겼으면 교체하지 않는다(저장 대기 편집을 잃지 않게). 이 검사와 교체 사이에는 await가 없다.
     if (S.save.dirty || S.save.inflight) { S.hint = "편집 중이라 전환을 취소했어요. 저장된 뒤 다시 고르세요."; return render(); }
-    S.profile = next; S.layout = lay; Object.assign(S, cm);
+    stopAllTimers(); S.profile = next; S.layout = lay; Object.assign(S, cm);
     localStorage.setItem(PROFILE_KEY, next.id);
-    S.pageId = lay.pages[0]?.id || null; S.run = {}; S.hint = ""; resetEdit(true); render();
+    S.pageId = lay.pages[0]?.id || null; S.folderId = null; S.sw = {}; S.run = {}; S.hint = ""; resetEdit(true); render();
   }, () => { S.hint = "PC에 연결하지 못했어요."; goOffline(); });
 }
 
 // ---------- 칸 조작 ----------
 function editCell(i) {
-  const page = pageOf();
-  if (!page) return;
-  const b = page.slots[i] || null;
+  const g = activeGroup();
+  if (!g) return;
+  const b = g.slots[i] || null;
   S.menu = false;
   if (S.swap && S.sel) {
     const from = S.sel.i;
     S.swap = false; S.hint = "";
     if (from !== i) {
-      touch(); ensure(page, Math.max(from, i));
-      [page.slots[from], page.slots[i]] = [page.slots[i], page.slots[from]];
-      S.sel = { pageId: page.id, i }; markDirty();
+      touch(); ensure(g, Math.max(from, i));
+      [g.slots[from], g.slots[i]] = [g.slots[i], g.slots[from]];
+      S.sel = { groupId: g.id, i }; markDirty();
     }
     S.focus = `[data-f="cell:${i}"]`;
     return render();
   }
-  if (S.armed && !b) return place(i);
-  S.armed = false; S.hint = ""; S.sel = { pageId: page.id, i };
+  if (S.armed && !b) return place(i, S.armed);
+  S.armed = false; S.hint = ""; S.draft = null; S.sel = { groupId: g.id, i };
   S.focus = `[data-f="cell:${i}"]`;
   render();
 }
-// 명령 실행을 칸에 넣는다. 이 프로파일의 사용 가능한 첫 명령을 넣고 버튼 이름 칸으로 초점을 옮긴다(D1-D12).
-function place(i) {
-  const page = pageOf(), list = [...S.cmds.values()];
-  const cmd = list.find((c) => c.available) || list[0];
+// 동작을 칸에 넣는다. 서버 검사를 바로 통과하는 초기값으로 넣고 버튼 이름 칸으로 초점을 옮긴다(D1-D12·D2-D6).
+function place(i, type = "command") {
+  const g = activeGroup(), made = newAction(type);
   S.armed = false;
-  if (!cmd) { S.hint = "이 프로파일에서 쓸 수 있는 명령이 없어요."; return render(); }
-  touch(); ensure(page, i);
-  page.slots[i] = { id: makeId("b", takenIds(S.layout)), label: "", action: { type: "command", cid: cmd.cid, repoId: null } };
-  S.sel = { pageId: page.id, i }; S.focus = '[data-f="label"]';
+  if (made.err) { S.hint = made.err; return render(); }
+  touch(); ensure(g, i);
+  g.slots[i] = { id: makeId("b", takenIds(S.layout)), label: "", action: made.action };
+  S.sel = { groupId: g.id, i }; S.draft = null; S.focus = '[data-f="label"]';
+  if (made.note) S.hint = made.note;
   markDirty(); render();
 }
-function armAction() {
+function armAction(type = "command") {
   S.swap = false;
-  if (S.sel && S.sel.pageId === S.pageId && !selectedButton()) return place(S.sel.i);
-  S.armed = !S.armed; S.hint = S.armed ? "넣을 칸을 고르세요." : "";
+  if (selectedGroup() && !selectedButton()) return place(S.sel.i, type);
+  S.armed = S.armed === type ? false : type; S.hint = S.armed ? "넣을 칸을 고르세요." : "";
   render();
 }
 function clearCell() {
-  const page = selectedPage(), b = selectedButton();
+  const g = selectedGroup(), b = selectedButton();
   if (!b) return;
   touch(); S.swap = false;
-  S.undo = { pageId: page.id, i: S.sel.i, b };
-  page.slots[S.sel.i] = null;
+  S.undo = { groupId: g.id, i: S.sel.i, b };
+  g.slots[S.sel.i] = null;
   S.focus = `[data-f="cell:${S.sel.i}"]`;
   markDirty(); render();
 }
 function undoClear() {
-  const u = S.undo, page = S.layout.pages.find((p) => p.id === u?.pageId);
+  const u = S.undo, g = groupById(u?.groupId);
   S.undo = null;
-  if (page && !page.slots[u.i]) {
-    ensure(page, u.i); page.slots[u.i] = u.b;
-    if (S.pageId === page.id) S.sel = { pageId: page.id, i: u.i };
+  if (g && !g.slots[u.i]) {
+    ensure(g, u.i); g.slots[u.i] = u.b;
+    if (activeGroup()?.id === g.id) S.sel = { groupId: g.id, i: u.i };
     S.focus = `[data-f="cell:${u.i}"]`;
     markDirty();
   }
@@ -335,7 +336,7 @@ function editClick(act, el) {
   const m = S.modal;
   switch (act) {
     case "cell": return editCell(+el.dataset.i);
-    case "arm": return armAction();
+    case "arm": return armAction(el.dataset.type);
     case "swap": S.swap = !S.swap; S.armed = false; S.hint = S.swap ? "옮길 자리를 고르세요." : ""; return render();
     case "clear": return clearCell();
     case "undo": return undoClear();
@@ -343,7 +344,7 @@ function editClick(act, el) {
     case "conflict-reload": return conflictReload();
     case "conflict-apply": return conflictApply();
     case "page-add": return addPage();
-    case "menu-btn": S.menu = !S.menu; S.focus = S.menu ? '[data-act="page-rename"]' : '[data-f="menu-btn"]'; return render();
+    case "menu-btn": S.menu = !S.menu; S.focus = S.menu ? '.menu [role="menuitem"]' : '[data-f="menu-btn"]'; return render();
     case "page-rename": return openPageDialog("rename");
     case "page-delete": return openPageDialog("delpage");
     case "page-auto": return openPageDialog("auto");
@@ -356,23 +357,25 @@ function editClick(act, el) {
     }
     case "unpair-ok": return releaseDevice(m);
     case "newcode": return newCode(m);
+    default: actionClick(act, el, m);
   }
 }
 function editChange(t) {
+  if (S.modal?.kind === "steps" && t.dataset.step) { if (t.dataset.step === "type" || t.dataset.step === "cid") stepChange(S.modal, t); return; }
   const k = t.dataset.change;
   if (!k) return;
   if (k === "profile") return switchProfile(t.value);
   if (k === "device") return switchDevice(t.value);
   const b = selectedButton();
-  if (!b || b.action.type !== "command") return;
+  if (!b || actionChange(k, t, b) || b.action.type !== "command") return;
   touch();
   if (k === "cid") { b.action.cid = t.value; b.action.repoId = null; }
   if (k === "repo") b.action.repoId = t.value || null;
   markDirty(); render();
 }
 function editInput(t) {
-  if (t.dataset.f === "name" && S.modal && S.modal.kind === "rename") { S.modal.value = t.value; return; } // 배경 렌더가 입력 중 이름을 지우지 않게
-  if (t.dataset.input !== "label") return;
+  if (t.dataset.f === "name" && S.modal && (S.modal.kind === "rename" || S.modal.kind === "frename")) { S.modal.value = t.value; return; } // 배경 렌더가 입력 중 이름을 지우지 않게
+  if (actionInput(t) || t.dataset.input !== "label") return;
   const b = selectedButton();
   if (!b) return;
   touch();
@@ -382,6 +385,7 @@ function editInput(t) {
   markDirty();
 }
 function editSubmit(e) {
+  if (actionSubmit(e)) return;
   e.preventDefault();
   const m = S.modal, f = new FormData(e.target);
   if (e.target.dataset.form === "rename") {
@@ -414,14 +418,14 @@ function pageTools() {
 const undoView = () => (S.undo ? `<div class="notice undo"><span role="status">비웠어요</span><button type="button" data-act="undo" data-f="undo">되돌리기</button></div>` : "");
 
 function editKeyView(b, i) {
-  const sel = S.sel && S.sel.pageId === S.pageId && S.sel.i === i ? ' aria-pressed="true"' : "";
+  const sel = S.sel && S.sel.groupId === activeGroup()?.id && S.sel.i === i ? ' aria-pressed="true"' : "";
   const common = `data-act="cell" data-i="${i}" data-f="cell:${i}" data-align-group="keys:height"${sel}`;
   if (!b) return `<button class="key empty" type="button" aria-label="${i + 1}번 빈 칸" ${common}></button>`;
   return `<button class="key" type="button" ${common}>${iconSvg(TYPE_ICONS[b.action.type] || "action")}<span class="key-copy"><strong>${esc(keyName(b))}</strong></span></button>`;
 }
 function settingsForm(b) {
   const i = S.sel.i, a = b.action, cmd = S.cmds.get(a.cid);
-  let extra = `<p class="note">이 동작의 설정은 아직 이 화면에서 바꿀 수 없어요.</p>`;
+  let extra = actionForm(b);
   if (a.type === "command") {
     const opts = [...S.cmds.values()].map((c) => `<option value="${esc(c.cid)}"${c.cid === a.cid ? " selected" : ""}>${esc(c.name)}${c.available ? "" : " (이 PC에서 사용 불가)"}</option>`);
     if (!cmd) opts.unshift(`<option value="${esc(a.cid)}" selected>${esc(a.cid)} (이 PC에서 사용 불가)</option>`);
@@ -438,16 +442,17 @@ function settingsForm(b) {
 }
 function paletteView() {
   const b = selectedButton();
-  const body = b ? settingsForm(b) : S.sel && S.sel.pageId === S.pageId ? `<p>${S.sel.i + 1}번 칸 · 비어 있어요</p>` : "<p>칸을 누르면 설정이 나와요.</p>";
+  const body = b ? settingsForm(b) : selectedGroup() ? `<p>${S.sel.i + 1}번 칸 · 비어 있어요</p>` : "<p>칸을 누르면 설정이 나와요.</p>";
   return `<aside class="palette" aria-label="편집 사이드바" data-align-group="deck:top"><h3>동작</h3>
-    <button type="button" class="action" data-act="arm" data-f="arm" aria-pressed="${S.armed}">${iconSvg("command")}명령 실행</button>
+    ${actionListView()}
     <h3>버튼 설정</h3>${body}<div class="save-status" aria-live="polite">${saveView()}</div></aside>`;
 }
 
 const dlgClose = () => iconBtn("close", "닫기", "modal-close").replace('data-f="modal-close"', 'data-f="close"');
 const dlg = (title, inner) => `<div class="overlay"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title"><div class="dialog-head"><h3 id="dlg-title">${esc(title)}</h3>${dlgClose()}</div>${inner}</section></div>`;
 function editDialog(m) {
-  const L = S.layout;
+  const L = S.layout, own = actionDialog(m);
+  if (own) return own;
   if (m.kind === "rename") {
     return dlg("페이지 이름 변경", `<form data-form="rename"><label>페이지 이름<input data-f="name" name="name" maxlength="41" required value="${esc(m.value)}"></label>${m.err ? `<p class="negative" role="status">${esc(m.err)}</p>` : ""}<div class="foot"><button class="primary">이름 변경</button></div></form>`);
   }
