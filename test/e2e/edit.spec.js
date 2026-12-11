@@ -329,12 +329,12 @@ test('Q3 저장소가 필요한 명령에만 저장소 칸이 나온다', async 
   expect(puts(d)[1].body.layout.pages[0].slots[0].action).toEqual({ type: 'command', cid: 'vscode.save-config', repoId: null });
 });
 
-test('사용 불가 명령은 선택 상자에서 표시되고, 설정이 없는 동작은 안내와 이름·자리·비우기만 둔다', async ({ page }) => {
+test('사용 불가 명령은 선택 상자에서 표시되고, 명령이 아닌 동작에는 명령 선택 상자가 없다', async ({ page }) => {
   await open(page);
   await cell(page, 2).click(); // mixer.open (available:false)
   await expect(page.locator('[data-f="cid"] option:checked')).toHaveText('믹서 열기 (이 PC에서 사용 불가)');
-  await cell(page, 4).click(); // 타이머(D2 동작)
-  await expect(page.locator('.settings')).toContainText('아직 이 화면에서 바꿀 수 없어요');
+  await cell(page, 4).click(); // 타이머(V1-D2에서 설정 폼이 생겼다)
+  await expect(page.locator('.settings')).toContainText('시간(초)');
   await expect(page.locator('[data-f="cid"]')).toHaveCount(0);
   await expect(page.locator('[data-f="label"]')).toBeVisible();
 });
