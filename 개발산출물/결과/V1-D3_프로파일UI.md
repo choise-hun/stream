@@ -67,4 +67,4 @@ Mac Safari·iPhone·iPad에서의 메뉴 터치·파일 선택·`download` 저�
 
 ## 7. PR
 
-§PR_PLACEHOLDER
+[PR #15](https://github.com/choise-hun/stream/pull/15) — `feat/v1-d3-profiles` → `main`, 게시 시점 head `3ad395d`. CI는 확인하지 않았다(소단계 CI 대기는 사용자 담당).
