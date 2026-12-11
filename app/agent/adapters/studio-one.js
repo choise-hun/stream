@@ -129,6 +129,7 @@ function createStudioOneAdapter(deps) {
         format: text(e.item.format),
         available: !!e.combo,
         needsConfirm: false,
+        needsRepo: false,
       }));
     },
     check(cid) {

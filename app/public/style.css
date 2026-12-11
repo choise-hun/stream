@@ -19,15 +19,16 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font-body); 
 h1, h2, h3, p { margin: 0; }
 h2 { font-family: var(--font-display); font-size: 24px; font-weight: 300; line-height: 1.25; }
 h3 { font-family: var(--font-display); font-size: 16px; font-weight: 700; line-height: 1.25; }
-button, input { font: inherit; color: inherit; max-width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-block); background: var(--surface); padding: 0 10px; }
+button, input, select { font: inherit; color: inherit; max-width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-block); background: var(--surface); padding: 0 10px; }
 button { cursor: pointer; }
-button:hover:not(:disabled):not([aria-disabled="true"]), input:hover { border-color: var(--ink); }
+button:hover:not(:disabled):not([aria-disabled="true"]), input:hover, select:hover { border-color: var(--ink); }
 button:disabled { opacity: .4; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; min-height: 48px; }
 .negative { color: var(--bad); }
 .positive { color: var(--good); }
+.icon-more { fill: currentColor; }
 .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .iconbtn { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-color: transparent; background: transparent; }
 .iconbtn:hover:not(:disabled) { background: var(--surface2); border-color: transparent; }
@@ -45,18 +46,35 @@ button:disabled { opacity: .4; cursor: default; }
 .is-edit .layout { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
 .palette { background: var(--surface); border-right: 1px solid var(--line); min-width: 0; padding: 14px; display: grid; gap: 12px; align-content: start; }
 .palette p { font-size: 13px; color: var(--muted); }
+.palette p.negative { color: var(--bad); }
+.palette .action { display: flex; align-items: center; justify-content: flex-start; gap: 6px; text-align: left; font-size: 13px; }
+.palette .action[aria-pressed="true"], .settings button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.settings { display: grid; gap: 8px; min-width: 0; }
+.settings label, .grid-form label { display: grid; gap: 4px; font-size: 13px; min-width: 0; }
+.settings button { font-size: 13px; }
+.settings .sel-title { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
 .save-status { display: grid; gap: 6px; font-size: 13px; }
+.save-status:empty { display: none; }
+select { min-height: 44px; width: 100%; padding: 0 6px; }
+.bar .hgroup { display: flex; flex: 1; gap: 8px; min-width: 0; }
+.bar .hsel { width: auto; flex: 0 1 200px; }
+h4 { margin: 0; font-family: var(--font-display); font-size: 14px; font-weight: 700; }
 .work { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; }
 
 /* 페이지 줄 */
+.page-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+.page-tools { position: relative; display: flex; flex: none; }
+.menu { position: absolute; top: 100%; right: 0; z-index: 2; display: grid; min-width: 180px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-block); box-shadow: 0 1px var(--relief-bottom-mid), 0 6px 20px var(--shadow-ambient); }
+.menu button { text-align: left; border-color: transparent; background: transparent; }
+.menu button:hover { background: var(--surface2); }
 .pages { position: relative; display: flex; align-items: center; min-width: 0; background: var(--cream); border-bottom: 1px solid var(--line); padding: 4px 12px; }
 .page-list { display: flex; gap: 4px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; padding: 3px; }
 .page-list::-webkit-scrollbar { display: none; }
 .page-list button { flex: none; min-width: 44px; font-family: var(--font-mono); font-size: 13px; background: transparent; }
 .page-list [aria-current="page"] { font-weight: 700; border-color: var(--accent); background: var(--surface); box-shadow: inset 0 -2px var(--fill1); }
 .rail { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; width: 44px; height: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--surface) 70%, transparent); backdrop-filter: blur(8px); }
-.rail.left { left: 8px; }
-.rail.right { right: 8px; }
+.rail.left { left: 0; }
+.rail.right { right: 0; }
 
 /* 격자 */
 .surface { min-width: 0; padding: 16px; }
@@ -75,6 +93,8 @@ button:disabled { opacity: .4; cursor: default; }
 .key[aria-disabled="true"] { cursor: default; }
 .key[aria-disabled="true"]:not([data-run]) { color: var(--muted); }
 .is-edit .key { min-height: 84px; }
+.key[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent), 0 1px var(--relief-bottom-mid), 0 3px 8px var(--shadow-ambient); }
+.key.empty[aria-pressed="true"] { background: var(--surface); border-style: solid; box-shadow: inset 0 0 0 1px var(--accent); }
 
 /* 확인 창 */
 .overlay { position: fixed; inset: 0; z-index: 3; display: grid; place-items: start center; padding: 80px 12px 12px; background: var(--scrim); }
@@ -83,6 +103,12 @@ button:disabled { opacity: .4; cursor: default; }
 .dialog h3 { font-size: 18px; overflow-wrap: anywhere; }
 .dialog ul { padding-left: 24px; margin: 0; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
 .dialog .foot { display: flex; justify-content: flex-end; }
+.dialog section { display: grid; gap: 8px; }
+.dialog .grid-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.dialog .grid-form input { width: 80px; }
+.dialog .devices { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: none; }
+.devices li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mono { font-family: var(--font-mono); }
 
 /* 폭별 */
 @media (min-width: 600px) { :root { --sidebar: 228px; } .surface { padding: 20px; } .key { min-height: 94px; } .is-edit .key { min-height: 82px; } }
