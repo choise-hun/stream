@@ -749,12 +749,12 @@ test('C2a 프로파일 경로는 연결 전에 401이고 연결 뒤에 목록·�
     { id: 'studio-one-default', name: 'Studio One', adapter: 'studio-one' }, { id: 'vscode-dev', name: 'VS Code', adapter: 'vscode' },
   ]);
   const cmds = await api('GET', '/commands?adapter=studio-one');
-  assert.deepEqual(cmds.json.commands, [{ cid: 'test', adapter: 'studio-one', name: 'Test', vendor: '', format: '', available: true, needsConfirm: false }]);
+  assert.deepEqual(cmds.json.commands, [{ cid: 'test', adapter: 'studio-one', name: 'Test', vendor: '', format: '', available: true, needsConfirm: false, needsRepo: false }]);
   assert.equal(cmds.headers['cache-control'], 'no-store');
   assert.ok(!cmds.text.includes('F19'), '키는 API로 나가지 않는다');
   for (const q of ['', '?adapter=', '?adapter=nope']) assert.equal((await api('GET', `/commands${q}`)).json.code, 'INVALID_REQUEST', q);
-  assert.deepEqual((await api('GET', '/commands?adapter=vscode')).json.commands.map((c) => [c.cid, c.available, c.needsConfirm]),
-    [['vscode.sync-remote', false, false], ['vscode.save-config', false, true]]);
+  assert.deepEqual((await api('GET', '/commands?adapter=vscode')).json.commands.map((c) => [c.cid, c.available, c.needsConfirm, c.needsRepo]),
+    [['vscode.sync-remote', false, false, true], ['vscode.save-config', false, true, false]]);
 });
 
 test('C2a 프로파일을 만들고 배치를 저장해 누르면 키가 한 번 나가고 배치 파일에는 키가 없다', async (t) => {

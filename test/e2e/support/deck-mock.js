@@ -45,7 +45,7 @@ function profileOf({ adapter = 'studio-one', name = 'Studio One', pages = 3, emp
  * @param {object} [o.profile] profileOf()의 결과를 바꾼 것
  * @param {Array} [o.profiles] 목록 응답(기본: 프로파일 1개)
  * @param {Array} [o.commands] 명령 목록(기본 CMDS 중 adapter가 같은 것)
- * @param {(req: {method: string, path: string, body: any, n: number}) => (undefined|{status?: number, body?: object, delay?: number, abort?: boolean})} [o.reply]
+ * @param {(req: {method: string, path: string, body: any, n: number}) => (undefined|{status?: number, body?: object, delay?: number, gate?: Promise, abort?: boolean})} [o.reply]
  *   n은 같은 경로의 몇 번째 요청인지(1부터). undefined면 기본 응답
  */
 function deckRoutes(o = {}) {
@@ -77,9 +77,14 @@ function deckRoutes(o = {}) {
       else if (path === '/api/v1/commands') r = { body: { ok: true, commands: o.commands || CMDS.filter((c) => c.adapter === url.searchParams.get('adapter')) } };
       else if (path === '/api/v1/repos') r = { body: { ok: true, repos: [{ repoId: 'config', name: 'config' }] } };
       else if (method === 'POST' && path === '/api/v1/press') r = { body: { ok: true, state: null } };
+      else if (method === 'PUT' && /^\/api\/v1\/profiles\/[^/]+\/layouts\/[a-z]+$/.test(path)) r = { body: { ok: true, revision: body.baseRevision + 1 } };
+      else if (method === 'GET' && path === '/api/v1/devices') r = { body: { ok: true, devices: [{ id: uuidN(9), name: 'Mac', lastSeenAt: '2026-12-11T00:00:00.000Z', current: true }, { id: uuidN(8), name: 'iPad', lastSeenAt: '2026-12-10T00:00:00.000Z', current: false }] } };
+      else if (method === 'DELETE' && path.startsWith('/api/v1/devices/')) r = { body: { ok: true } };
+      else if (method === 'POST' && path === '/api/v1/pairing-codes') r = { status: 201, body: { ok: true, code: '482913', expiresAt: '2026-12-11T00:10:00.000Z' } };
       else r = { status: 404, body: { ok: false, error: '없는 경로입니다', code: 'NOT_FOUND' } };
     }
     if (r.delay) await new Promise((res) => setTimeout(res, r.delay));
+    if (r.gate) await r.gate; // 시험이 풀어 줄 때까지 응답을 붙잡는다
     if (r.abort) return route.abort('connectionrefused');
     return json(route, r.body || {}, r.status || 200);
   };
