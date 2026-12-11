@@ -514,5 +514,5 @@ async function pressProfile(b) {
     S.folderId = null; S.pageId = lay.pages[0]?.id || null; S.run = {}; S.sw = {}; S.hint = ""; resetEdit(true);
     if (S.modal) { S.modal = null; if (history.state?.modal) history.back(); } // 이전 프로파일 버튼의 확인 창을 닫는다
     render();
-  }, () => { if (seq === profileSeq) { fail("PC 연결 끊김"); goOffline(); } });
+  }, () => { if (!stale()) { fail("PC 연결 끊김"); goOffline(); } });
 }

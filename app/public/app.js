@@ -60,6 +60,7 @@ async function guard(fn, onNet) {
 
 // ---------- 상태 이동 ----------
 function enter(phase, error = "") {
+  if (phase !== "board") { ++editProfileSeq; ++profileSeq; }
   S.phase = phase; S.error = error; S.slow = false;
   clearTimeout(slowTimer);
   if (phase === "checking" || phase === "loading") slowTimer = setTimeout(() => { S.slow = true; render(); }, 1000);
@@ -112,18 +113,25 @@ async function fetchCommands(profile) {
   }
   return out;
 }
-async function loadCommands() { Object.assign(S, await fetchCommands(S.profile)); }
+async function loadCommands() {
+  const profile = S.profile;
+  const commands = await fetchCommands(profile);
+  if (S.profile === profile) Object.assign(S, commands);
+}
 // 배치를 다시 읽는다(③). 자동으로 다시 실행하지 않는다.
 async function reloadLayout() {
   if (S.mode === "edit" || S.save.dirty) return; // 편집 중에는 저장되지 않은 편집을 덮지 않는다(충돌은 저장 경로가 처리)
+  const profile = S.profile, layout = S.layout, seq = profileSeq;
+  const current = () => S.phase === "board" && S.mode === "use" && profileSeq === seq && S.profile === profile && S.layout === layout;
   await guard(async () => {
-    const p = await call("GET", `/api/v1/profiles/${S.profile.id}`);
+    const p = await call("GET", `/api/v1/profiles/${profile.id}`);
+    if (!current()) return;
     if (p.status === 404) { localStorage.removeItem(PROFILE_KEY); return loadAll(); }
     if (p.status !== 200) return;
     S.profile = p.body.profile; S.layout = S.profile.layouts[S.mode === "edit" ? S.editDevice : S.device];
     if (!S.layout.pages.some((x) => x.id === S.pageId)) S.pageId = S.layout.pages[0]?.id || null;
     render();
-  }, goOffline);
+  }, () => { if (current()) goOffline(); });
 }
 function goOffline() { S.offline = true; render(); }
 
@@ -134,7 +142,6 @@ async function reconnect() {
   await guard(async () => {
     const { body } = await call("GET", "/api/v1/status");
     if (!body.paired) return goPair();
-    if (S.profileGone) { S.profileGone = false; S.offline = false; return loadAll(); } // 삭제 뒤 대체 프로파일을 못 열었으면 다시 읽는다
     await loadCommands();
     S.offline = false; // 필요한 요청이 모두 끝난 뒤에만 끊김 상태를 푼다
     for (const [id, r] of Object.entries(S.run)) if (r.stalled) { r.stalled = false; poll(id, r); }
@@ -196,7 +203,12 @@ async function press(id, confirmToken) {
     const { status, body } = await call("POST", "/api/v1/press", req);
     if (S.run[id] !== mine) return;
     await settle(id, mine, status, body, !!confirmToken);
-  }, () => { mine.state = "fail"; mine.text = "PC 연결 끊김"; if (S.modal?.id === id) S.modal = null; goOffline(); });
+  }, () => {
+    if (S.run[id] !== mine) return;
+    mine.state = "fail"; mine.text = "PC 연결 끊김";
+    if (S.modal?.id === id) closeModal(false);
+    goOffline();
+  });
 }
 
 async function settle(id, mine, status, body, wasConfirm) {
@@ -252,18 +264,28 @@ async function poll(id, mine) {
 // ---------- 확인 창 ----------
 const backFocus = (m) => (m.back || `[data-f="key:${m.id}"]`);
 function openModal(m) {
+  if (S.mode === "edit") ++editProfileSeq;
   if (!history.state?.modal) history.pushState({ modal: 1 }, "");
   S.modal = m;
 }
 function closeModal(restore = true) {
   const m = S.modal;
+  if (m?.kind === "delprofile" && m.busy) return; // 삭제와 대체 배치 조회가 끝날 때까지 편집을 막는다
   if (m?.prev) { S.modal = m.prev; S.focus = backFocus(m); return render(); } // 겹친 창은 아래 창으로 돌아간다
   S.modal = null;
   if (history.state?.modal) history.back();
   if (restore && m) S.focus = backFocus(m);
   render();
 }
-addEventListener("popstate", () => { if (S.modal) { S.focus = backFocus(S.modal); S.modal = null; render(); } });
+addEventListener("popstate", () => {
+  const m = S.modal;
+  if (!m) return;
+  if (m.kind === "delprofile" && m.busy) {
+    if (!history.state?.modal) history.pushState({ modal: 1 }, "");
+    return;
+  }
+  S.focus = backFocus(m.prev || m); S.modal = null; render();
+});
 function confirmRun() {
   const m = S.modal;
   if (!m || m.busy) return;
@@ -353,7 +375,7 @@ function render() {
   }
   const target = (S.focus && root.querySelector(S.focus)) || (focusKey ? [...root.querySelectorAll("[data-f]")].find((e) => e.dataset.f === focusKey) : null);
   S.focus = "";
-  target?.focus({ preventScroll: true });
+  (target && !target.disabled ? target : root.querySelector(".dialog button:not(:disabled), .dialog input:not(:disabled)"))?.focus({ preventScroll: true });
   if (caret && target?.dataset.f === focusKey && target.setSelectionRange) try { target.setSelectionRange(...caret); } catch { /* 숫자 입력 등은 선택 범위가 없다 */ }
 }
 // 가로 레일: 이동할 수 있는 쪽의 원형 버튼만 보인다.
@@ -385,8 +407,10 @@ root.addEventListener("click", (e) => {
   }
   editClick(act, el);
 });
+const menuTrigger = () => S.menu === "profile" ? '[data-f="profile"]' : '[data-f="menu-btn"]';
+function closeMenu() { S.focus = menuTrigger(); S.menu = ""; render(); }
 // 메뉴 밖의 빈 곳을 눌러도 닫는다
-root.addEventListener("click", (e) => { if (S.menu && !e.target.closest("[data-act]") && !e.target.closest(".menu")) { S.menu = ""; render(); } });
+root.addEventListener("click", (e) => { if (S.menu && !e.target.closest("[data-act], .menu")) closeMenu(); });
 root.addEventListener("change", (e) => editChange(e.target));
 root.addEventListener("input", (e) => { if (e.target.id === "code") S.code = e.target.value; else editInput(e.target); });
 root.addEventListener("submit", async (e) => {
@@ -402,7 +426,23 @@ root.addEventListener("submit", async (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (!S.modal) {
-    if (e.key === "Escape" && S.menu) { e.preventDefault(); S.focus = S.menu === "profile" ? '[data-f="profile"]' : '[data-f="menu-btn"]'; S.menu = ""; render(); }
+    if (e.key === "Escape" && S.menu) { e.preventDefault(); closeMenu(); return; }
+    const trigger = e.target.closest('[data-f="profile"], [data-f="menu-btn"]');
+    const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
+    if (arrow && trigger && trigger.getAttribute("aria-expanded") === "false") {
+      trigger.click();
+      if (e.key === "ArrowUp") [...root.querySelectorAll('.menu [role^="menuitem"]')].at(-1)?.focus();
+      e.preventDefault();
+      return;
+    }
+    if (!S.menu || (!trigger && !e.target.closest(".menu")) || (!arrow && e.key !== "Home" && e.key !== "End")) return;
+    const items = [...root.querySelectorAll('.menu [role^="menuitem"]')];
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement);
+    const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1
+      : e.key === "ArrowDown" ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1);
+    e.preventDefault();
+    items[next].focus();
     return;
   }
   if (e.key === "Escape") { e.preventDefault(); return closeModal(); }

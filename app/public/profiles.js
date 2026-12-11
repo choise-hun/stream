@@ -32,9 +32,9 @@ function layoutCounts(layouts) {
 // ---------- 활성화 (D3-D4) ----------
 // 전환·생성·불러오기·삭제 뒤 활성화가 모두 같은 순번을 쓴다. 느린 이전 응답은 순번이 달라 버려진다.
 let editProfileSeq = 0;
-async function activateProfile(next, seq = ++editProfileSeq) {
+async function activateProfile(next, seq, modal = null) {
   const cm = await fetchCommands(next);
-  if (seq !== editProfileSeq) return false;
+  if (seq !== editProfileSeq || S.phase !== "board" || S.mode !== "edit" || (modal && S.modal !== modal)) return false;
   const lay = next.layouts[S.editDevice];
   if (!lay) { S.hint = "이 프로파일에는 이 기기 종류의 배치가 없어요."; render(); return false; }
   // 요청이 느리던 사이 편집이 생겼으면 교체하지 않는다. 이 검사와 교체 사이에는 await가 없다.
@@ -46,10 +46,11 @@ async function activateProfile(next, seq = ++editProfileSeq) {
   return true;
 }
 async function switchProfile(id) {
-  if (id === S.profile.id) return;
   const seq = ++editProfileSeq;
-  if (!(await flushNow())) { S.hint = DIRTY_ERR; return render(); }
+  if (id === S.profile.id) return;
+  const saved = await flushNow();
   if (seq !== editProfileSeq) return;
+  if (!saved) { S.hint = DIRTY_ERR; return render(); }
   await guard(async () => {
     const p = await call("GET", `/api/v1/profiles/${id}`);
     if (seq !== editProfileSeq) return;
@@ -59,12 +60,17 @@ async function switchProfile(id) {
 }
 // 새로 생긴 프로파일을 목록에 넣고 바로 연다. 창이 이미 닫혔으면 열지 않는다. 끝나면 창을 닫고 안내를 남긴다.
 async function finishAdd(m, profile, done) {
+  if (S.phase !== "board") return;
   putProfile(profile);
   const live = S.modal === m, seq = live ? ++editProfileSeq : editProfileSeq; // 닫힌 창은 활성화하지 않으니 진행 중인 전환의 순번을 건드리지 않는다
   let ok = false;
-  if (live) { try { ok = await activateProfile(profile, seq); } catch (e) { if (e !== NET && e !== STOP) throw e; } }
+  if (live) { try { ok = await activateProfile(profile, seq, m); } catch (e) { if (e !== NET && e !== STOP) throw e; } }
+  if (S.phase !== "board") return;
   if (S.modal === m) closeModal(false);
-  S.hint = ok ? done : `${done} 메뉴에서 골라 전환하세요.`; S.focus = PROFILE_BTN; render();
+  if (!S.modal && S.mode === "edit" && seq === editProfileSeq) {
+    S.hint = ok ? done : `${done} 메뉴에서 골라 전환하세요.`; S.focus = PROFILE_BTN;
+  }
+  render();
 }
 const modalFailed = (m, text) => { m.busy = false; m.err = text; if (S.modal === m) render(); };
 
@@ -92,7 +98,7 @@ function profileDialog(m) {
   }
   if (m.kind === "delprofile") {
     const off = m.busy || m.confirmText.trim() !== m.name;
-    return dlg(`${m.name} 프로파일을 삭제할까요?`, `<form data-form="pdel" novalidate><p>이 프로파일의 모든 기기 배치가 영구 삭제되며 되돌릴 수 없어요. 다른 프로파일의 전환 버튼은 ‘연결 안 됨’으로 표시됩니다.</p><label>계속하려면 <strong>${esc(m.name)}</strong>을 입력하세요<input data-f="del-confirm" data-input="del-confirm" autocomplete="off" value="${esc(m.confirmText)}"></label>${errLine(m.err)}${okBtn("profile-del-ok", m.busy ? "삭제하는 중…" : "삭제", off)}</form>`);
+    return dlg(`${m.name} 프로파일을 삭제할까요?`, `<form data-form="pdel" novalidate><p>이 프로파일의 모든 기기 배치가 영구 삭제되며 되돌릴 수 없어요. 다른 프로파일의 전환 버튼은 ‘연결 안 됨’으로 표시됩니다.</p><label>계속하려면 <strong>${esc(m.name)}</strong>을 입력하세요<input data-f="del-confirm" data-input="del-confirm" autocomplete="off" value="${esc(m.confirmText)}"${m.busy ? " readonly" : ""}></label>${errLine(m.err)}${okBtn("profile-del-ok", m.busy ? "삭제하는 중…" : "삭제", off)}</form>`, m.busy);
   }
   if (m.kind !== "pio") return null;
   const tab = (k, t) => `<button type="button" aria-pressed="${m.tab === k}" data-act="pio-tab" data-tab="${k}" data-f="tab-${k}">${t}</button>`;
@@ -117,7 +123,8 @@ async function flushOrWarn() {
 }
 async function openCreate() {
   S.menu = "";
-  if (offlineBlocked() || !(await flushOrWarn()) || S.modal) return;
+  const seq = ++editProfileSeq;
+  if (offlineBlocked() || !(await flushOrWarn()) || S.modal || seq !== editProfileSeq) return;
   const m = { kind: "pcreate", back: PROFILE_BTN, loading: true, presets: [], presetId: "", name: "", autoName: "", busy: false, err: "", loadErr: "" };
   openModal(m); S.focus = '[data-f="close"]'; render();
   loadPresets(m);
@@ -146,7 +153,8 @@ function openEdit() {
 }
 async function openIO() {
   S.menu = "";
-  if (offlineBlocked() || !(await flushOrWarn()) || S.modal) return;
+  const seq = ++editProfileSeq;
+  if (offlineBlocked() || !(await flushOrWarn()) || S.modal || seq !== editProfileSeq) return;
   openModal({ kind: "pio", back: PROFILE_BTN, tab: "import", fileName: "", parsed: null, name: "", summary: "", fileSeq: 0, busy: false, err: "", exportMsg: "" });
   S.focus = '[data-f="tab-import"]'; render();
 }
@@ -187,27 +195,28 @@ async function openDelete(m) {
 }
 async function submitDelete(m) {
   if (m.busy || m.confirmText.trim() !== m.name) return;
-  m.busy = true; m.err = ""; render();
+  m.busy = true; m.err = ""; S.focus = '[data-f="del-confirm"]'; render();
   await guard(async () => {
     const r = await call("DELETE", `/api/v1/profiles/${m.profileId}`);
     if (r.status !== 200) return modalFailed(m, r.body.error || "프로파일을 삭제하지 못했어요.");
     S.profiles = S.profiles.filter((p) => p.id !== m.profileId);
-    S.modal = null; if (history.state?.modal) history.back();
-    await afterDelete();
+    if (S.modal === m) await afterDelete(m);
   }, () => modalFailed(m, NET_ERR));
 }
 // 지운 프로파일 대신 남은 첫 프로파일을 연다. 못 열면 처음부터 다시 읽는다.
-async function afterDelete() {
-  if (!S.profiles.length) { render(); return loadAll(); }
+async function afterDelete(m) {
   const seq = ++editProfileSeq;
   let ok = false;
-  await guard(async () => {
+  if (S.profiles.length) await guard(async () => {
     const p = await call("GET", `/api/v1/profiles/${S.profiles[0].id}`);
-    if (seq === editProfileSeq && p.status === 200) ok = await activateProfile(p.body.profile, seq);
-  }, () => { S.hint = NET_ERR; S.profileGone = true; goOffline(); ok = null; }); // 지워진 프로파일이 화면에 남았으니 다시 연결할 때 처음부터 읽는다
-  if (seq !== editProfileSeq || ok === null) return;
+    if (seq === editProfileSeq && p.status === 200) ok = await activateProfile(p.body.profile, seq, m);
+  }, () => { ok = null; });
+  if (seq !== editProfileSeq || S.modal !== m) return;
+  S.modal = null; if (history.state?.modal) history.back();
+  S.focus = PROFILE_BTN;
+  if (ok === null) return enter("connFail");
   if (!ok) return loadAll();
-  S.hint = "프로파일을 삭제했어요."; S.focus = PROFILE_BTN; render();
+  S.hint = "프로파일을 삭제했어요."; render();
 }
 async function pickImportFile(t) {
   const m = S.modal;
@@ -260,7 +269,7 @@ function profileClick(act, el, m) {
     case "profile-menu-btn": S.menu = S.menu === "profile" ? "" : "profile"; S.focus = S.menu ? '.profile-menu [role="menuitemradio"]' : PROFILE_BTN; render(); return true;
     case "profile-switch":
       switchTo();
-      if (el.dataset.id !== S.profile.id && !offlineBlocked()) switchProfile(el.dataset.id);
+      if (!offlineBlocked()) switchProfile(el.dataset.id);
       return true;
     case "profile-new": openCreate(); return true;
     case "profile-edit": openEdit(); return true;
