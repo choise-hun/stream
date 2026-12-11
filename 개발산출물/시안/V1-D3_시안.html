@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="명세" content="V1-D3_명세.md">
+<title>streamdeckstyle · V1-D3 시안 — 프로파일 ⋯ 메뉴·프리셋·불러오기·삭제</title>
+<style>
+  :root {
+    --bg:#ECEEF0; --surface:#F1F4F7; --cream:#EDF0F3; --surface2:#DCE0E5; --surface3:#C7CCD3;
+    --fill1:#E64D01; --fill2:#7F93A8; --fill3:#8BA1A8;
+    --ink:#1D1D1F; --muted:#61656C; --good:#2F6B3A; --bad:#B3261E;
+    --scrim:rgba(29,29,31,.44); --select-bg:color-mix(in srgb,var(--fill2) 12%,transparent);
+    --r-block:3px; --r-pill:9999px;
+    --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Noto Sans KR",system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; font-size:14px; line-height:1.5; }
+  header.page, main { max-width:1280px; margin:0 auto; padding:0 16px 48px; }
+  header.page { padding-top:20px; padding-bottom:0; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 4px; } h3 { font-size:15px; margin:0 0 8px; }
+  .how, .flow { background:var(--cream); border:1px solid var(--surface3); border-radius:var(--r-block); padding:12px 16px; margin:10px 0 0; font-size:13px; }
+  section.element { margin-top:32px; }
+  .status { display:inline-block; font-size:12px; padding:2px 8px; border-radius:var(--r-block); background:var(--surface2); margin-left:6px; font-weight:400; }
+  .pick { margin:8px 0 0; font-size:13px; }
+  .pick select { font:inherit; padding:4px 8px; border-radius:var(--r-block); border:1px solid var(--surface3); background:var(--surface); }
+  .cands { display:grid; grid-template-columns:repeat(auto-fit,minmax(310px,1fr)); gap:16px; margin-top:12px; }
+  .cand { background:var(--surface); border-radius:var(--r-block); padding:14px; border:2px solid var(--surface3); }
+  .cand.recommended { border-color:var(--fill1); }
+  .cand.chosen { border-color:var(--ink); }
+  .badge { display:inline-block; font-size:12px; font-weight:700; padding:1px 7px; border-radius:var(--r-block); background:var(--fill1); color:var(--surface); margin-left:6px; }
+  .badge.adopted { background:var(--ink); color:var(--surface); }
+  .cand p, .cand li { font-size:13px; margin:6px 0; } .cand ul { padding-left:18px; margin:4px 0; }
+  .lbl { font-weight:700; font-size:12px; color:var(--muted); margin-top:10px; display:block; }
+
+  /* 미니 앱 프레임 */
+  .frame { border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--bg); overflow:hidden; margin-bottom:10px; font-size:12px; position:relative; min-height:290px; }
+  .mbar { display:flex; align-items:center; gap:6px; padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--surface3); position:relative; min-height:40px; }
+  .mgrp-h { display:flex; align-items:center; gap:6px; flex:1; min-width:0; }
+  .mctl { position:relative; display:flex; align-items:center; gap:2px; min-width:0; flex:1 1 auto; }
+  .msel { font:inherit; font-size:12px; padding:4px 6px; border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--surface); min-width:0; flex:1 1 auto; }
+  .micon { border:0; background:transparent; cursor:pointer; font-size:14px; padding:4px 7px; border-radius:var(--r-block); flex:none; color:var(--ink); }
+  .micon:hover { background:var(--surface2); }
+  .mmenu { position:absolute; top:calc(100% + 2px); right:0; z-index:4; min-width:172px; background:var(--surface); border:1px solid var(--surface3); border-radius:var(--r-block); padding:4px; display:grid; box-shadow:0 4px 14px rgba(24,28,36,.12); }
+  .mmenu button { border:0; background:transparent; text-align:left; padding:7px 8px; font:inherit; font-size:12px; border-radius:var(--r-block); cursor:pointer; color:var(--ink); }
+  .mmenu button:hover { background:var(--surface2); }
+  .mmenu .sep { height:1px; background:var(--surface2); margin:3px 4px; }
+  .mmenu .mhd { font-size:11px; color:var(--muted); padding:4px 8px 2px; font-weight:700; }
+  .mmenu .active-item { background:var(--select-bg); font-weight:700; }
+  .mbody { padding:10px; display:grid; gap:8px; }
+  .mgrid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+  .mkey { border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--surface); padding:6px; min-height:44px; font-size:11px; }
+  .mkey.empty { background:transparent; border-style:dashed; color:var(--muted); }
+  .moverlay { position:absolute; inset:0; background:var(--scrim); display:grid; place-items:center; padding:10px; z-index:3; }
+  .mdlg { width:100%; max-width:290px; background:var(--surface); border:1px solid var(--surface3); border-radius:var(--r-block); padding:12px; display:grid; gap:8px; }
+  .mdlg-head { display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:13px; }
+  .mlabel { display:grid; gap:3px; font-size:11px; font-weight:700; color:var(--muted); }
+  .minput { font:inherit; font-size:12px; padding:6px 8px; border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--surface); color:var(--ink); width:100%; }
+  .minput[aria-invalid="true"] { border-color:var(--bad); }
+  .mbtn { font:inherit; font-size:12px; padding:6px 10px; border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--surface); cursor:pointer; color:var(--ink); }
+  .mbtn:hover:not(:disabled) { border-color:var(--ink); }
+  .mbtn:disabled { opacity:.4; cursor:default; }
+  .mbtn.pri { background:var(--ink); color:var(--surface); border-color:var(--ink); font-weight:700; }
+  .mfoot { display:flex; justify-content:flex-end; gap:6px; }
+  .mtabs { display:flex; gap:6px; }
+  .mtabs button { flex:1; font:inherit; font-size:12px; padding:5px 8px; border:1px solid var(--surface3); border-radius:var(--r-block); background:var(--surface); cursor:pointer; }
+  .mtabs button[aria-pressed="true"] { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); font-weight:700; }
+  .plist { display:grid; gap:2px; border:1px solid var(--surface3); border-radius:var(--r-block); padding:3px; background:var(--cream); }
+  .pitem { border:0; background:transparent; text-align:left; padding:7px 8px; border-radius:var(--r-block); cursor:pointer; display:grid; gap:1px; font:inherit; color:var(--ink); }
+  .pitem:hover { background:var(--surface2); }
+  .pitem[aria-checked="true"] { background:var(--select-bg); font-weight:700; }
+  .pitem small { font-weight:400; color:var(--muted); font-size:11px; }
+  .mmeta { font-size:11px; color:var(--muted); background:var(--cream); border:1px solid var(--surface3); border-radius:var(--r-block); padding:6px 8px; }
+  .mbad { font-size:11px; color:var(--bad); margin:0; }
+  .mgood { font-size:11px; color:var(--good); margin:0; }
+  .mnote { font-size:11px; color:var(--muted); margin:0; }
+  .mnotice { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; background:var(--surface); border:1px solid var(--surface3); border-radius:var(--r-block); font-size:11px; }
+  .hide { display:none !important; }
+
+  /* 표·예외 */
+  table { border-collapse:collapse; width:100%; font-size:13px; background:var(--surface); border:1px solid var(--surface3); border-radius:var(--r-block); overflow:hidden; }
+  th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--surface2); }
+  th { background:var(--surface2); }
+  #spec, #except { margin-top:32px; }
+  .state button { font:inherit; font-size:13px; border:1px solid var(--surface3); border-radius:var(--r-block); padding:5px 10px; background:var(--surface); cursor:pointer; margin:2px; }
+  .state button[aria-pressed="true"] { background:var(--ink); color:var(--surface); border-color:var(--ink); }
+  .exbox { margin-top:10px; background:var(--surface); border:1px solid var(--surface3); border-radius:var(--r-block); padding:14px; max-width:540px; }
+  .wide { overflow-x:auto; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>streamdeckstyle · V1-D3 시안 — 프로파일 ⋯ 메뉴·프리셋·불러오기·삭제</h1>
+  <div class="how"><b>보는 법.</b> 편집 모드 헤더에 새로 들어가는 프로파일 <code>⋯</code> 메뉴와 만들기·불러오기·삭제 확인 3가지 중심 요소를 비교합니다. 프레임 안의 <code>⋯</code> 버튼·프리셋·탭·입력칸은 직접 눌러 볼 수 있어요. 주황 테두리가 <b>추천</b>입니다.</div>
+</header>
+<main>
+
+<!-- ===== 정할 것 1: 프로파일 ⋯ 위치와 항목·순서 ===== -->
+<section class="element" id="el-menu" data-chosen="C">
+  <h2>정할 것 1. 프로파일 메뉴 위치와 항목·순서는? <span class="status">확정 (C 변형)</span></h2>
+  <div class="flow"><b>정해진 것.</b> 편집 모드 헤더에 프로파일 선택·기기 선택·설정(⚙)이 한 줄로 있다(V1-D1b). 프로파일 불러오기·내보내기·이름 변경·삭제는 머리의 프로파일 <code>⋯</code>에 둔다(화면계약 §3, S-09).</div>
+  <div class="pick">다시 보기: <select data-for="el-menu">
+    <option value="A">후보 A — 프로파일 선택 바로 옆 ⋯ + 2그룹 5항목 (추천)</option>
+    <option value="B">후보 B — 헤더 오른쪽 끝 [⚙][⋯] + 4항목(추가 통합)</option>
+    <option value="C">후보 C — 프로파일 드롭다운과 ⋯ 통합</option>
+  </select></div>
+  <div class="cands">
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — 프로파일 선택 옆 ⋯ + 2그룹 5항목 <span class="badge">추천</span></h3>
+      <div class="frame">
+        <div class="mbar">
+          <button class="micon" type="button" title="사이드바 접기">◧</button>
+          <div class="mgrp-h">
+            <div class="mctl">
+              <select class="msel" aria-label="프로파일"><option>Studio One</option><option>VS Code</option></select>
+              <button class="micon" type="button" data-toggle-menu="m1a" aria-label="프로파일 메뉴">⋯</button>
+              <div class="mmenu" id="m1a">
+                <button type="button" data-pick-msg="m1a-msg" data-msg="→ 새 프로파일 만들기 모달 열림">새 프로파일 만들기</button>
+                <button type="button" data-pick-msg="m1a-msg" data-msg="→ 프로파일 불러오기 모달 열림">프로파일 불러오기</button>
+                <button type="button" data-pick-msg="m1a-msg" data-msg="→ Studio One.json 다운로드">프로파일 내보내기</button>
+                <div class="sep"></div>
+                <button type="button" data-pick-msg="m1a-msg" data-msg="→ 프로파일 이름 변경 모달 열림">프로파일 이름 변경</button>
+                <button type="button" data-pick-msg="m1a-msg" data-msg="→ 프로파일 삭제 확인 모달 열림">프로파일 삭제</button>
+              </div>
+            </div>
+            <select class="msel" style="max-width:96px" aria-label="기기"><option>데스크탑</option><option>폰</option></select>
+          </div>
+          <button class="micon" type="button" title="설정">⚙</button>
+        </div>
+        <div class="mbody">
+          <p class="mnote" id="m1a-msg">위 ⋯ 메뉴 항목을 눌러 보세요.</p>
+          <div class="mgrid"><div class="mkey">Pro-Q 3</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div></div>
+        </div>
+      </div>
+      <p>프로파일 선택 상자 바로 옆에 <code>⋯</code>를 두고, 메뉴를 <b>생성·입출력(3)</b>과 <b>현재 프로파일 관리(2)</b>로 구분선 1개로 나눕니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>프로파일 <code>⋯</code> → 원하는 작업 1번 눌러 바로 모달 열기 또는 다운로드(2회).</p>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>대상이 프로파일임이 명확 + 기존 <code>&lt;select&gt;</code> 셀렉터 유지 / 390px 폭에서 헤더 컨트롤이 5개(접기·프로파일·⋯·기기·⚙).</p>
+      <p><b>추천 이유:</b> 프로파일 조작이 프로파일 선택 옆에 붙어 직관적이고, 만들기·불러오기가 바로 보여 2회 조작으로 끝납니다.</p>
+    </article>
+
+    <article class="cand" data-id="B">
+      <h3>후보 B — 헤더 끝 [⚙][⋯] + 4항목(추가 통합)</h3>
+      <div class="frame">
+        <div class="mbar">
+          <button class="micon" type="button">◧</button>
+          <div class="mgrp-h">
+            <select class="msel"><option>Studio One</option><option>VS Code</option></select>
+            <select class="msel" style="max-width:96px"><option>데스크탑</option></select>
+          </div>
+          <button class="micon" type="button">⚙</button>
+          <button class="micon" type="button" data-toggle-menu="m1b">⋯</button>
+          <div class="mmenu" id="m1b" style="right:8px">
+            <button type="button" data-pick-msg="m1b-msg" data-msg="→ 프로파일 추가 모달(프리셋/불러오기 탭)">프로파일 추가…</button>
+            <button type="button" data-pick-msg="m1b-msg" data-msg="→ Studio One.json 다운로드">프로파일 내보내기</button>
+            <div class="sep"></div>
+            <button type="button" data-pick-msg="m1b-msg" data-msg="→ 이름 변경 모달">프로파일 이름 변경</button>
+            <button type="button" data-pick-msg="m1b-msg" data-msg="→ 삭제 확인 모달">프로파일 삭제</button>
+          </div>
+        </div>
+        <div class="mbody">
+          <p class="mnote" id="m1b-msg">메뉴를 눌러 보세요.</p>
+          <div class="mgrid"><div class="mkey">Pro-Q 3</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div></div>
+        </div>
+      </div>
+      <p><code>⋯</code>를 헤더 오른쪽 끝 설정(⚙) 옆에 두고, 만들기와 불러오기를 "프로파일 추가…" 하나로 합칩니다.</p>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>헤더 우측 정렬이 단정함 / <code>⋯</code>가 기기·설정 옆이라 프로파일 전용인지 덜 명확하고, 불러오기까지 1단계 더 걸림.</p>
+    </article>
+
+    <article class="cand chosen" data-id="C">
+      <h3>후보 C — 프로파일 선택과 관리 통합 (변형 채택) <span class="badge adopted">채택</span></h3>
+      <div class="frame">
+        <div class="mbar">
+          <button class="micon" type="button">◧</button>
+          <div class="mgrp-h">
+            <div class="mctl">
+              <button class="mbtn" style="flex:1;text-align:left" type="button" data-toggle-menu="m1c">Studio One ▾</button>
+              <div class="mmenu" id="m1c" style="left:0;right:auto;min-width:190px">
+                <div class="mhd">프로파일 전환</div>
+                <button type="button" class="active-item" data-pick-msg="m1c-msg" data-msg="현재: Studio One">✓ Studio One</button>
+                <button type="button" data-pick-msg="m1c-msg" data-msg="→ VS Code로 전환">VS Code</button>
+                <div class="sep"></div>
+                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 새 프로파일 만들기 모달">새 프로파일 만들기</button>
+                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 프로파일 수정 모달(이름 변경·삭제)">프로파일 수정</button>
+                <button type="button" data-pick-msg="m1c-msg" data-msg="→ 불러오기/내보내기 통합 모달">불러오기/내보내기</button>
+              </div>
+            </div>
+            <select class="msel" style="max-width:96px"><option>데스크탑</option></select>
+          </div>
+          <button class="micon" type="button">⚙</button>
+        </div>
+        <div class="mbody">
+          <p class="mnote" id="m1c-msg">프로파일 이름을 눌러 보세요.</p>
+          <div class="mgrid"><div class="mkey">Pro-Q 3</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div><div class="mkey empty">빈 칸</div></div>
+        </div>
+      </div>
+      <p><b>사용자 확정(2026-12-11):</b> 별도 <code>⋯</code> 버튼 없이 프로파일 이름 버튼에 전환 목록과 관리 3항목(<b>새 프로파일 만들기 → 프로파일 수정 → 불러오기/내보내기</b>)을 통합합니다.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ===== 정할 것 2: 새 프로파일 만들기 / 불러오기 흐름 ===== -->
+<section class="element" id="el-create" data-chosen="B">
+  <h2>정할 것 2. 불러오기 / 내보내기 흐름은? <span class="status">확정 (B 변형)</span></h2>
+  <div class="flow"><b>정해진 것.</b> 프리셋은 <code>GET /api/v1/presets</code>(Studio One · VS Code), 불러오기는 <code>POST /api/v1/profiles/import</code>(최대 2MB, JSON). 성공하면 새 프로파일로 즉시 전환한다.</div>
+  <div class="pick">다시 보기: <select data-for="el-create">
+    <option value="A">후보 A — 각각 전용 모달 (만들기 / 불러오기+미리보기) (추천)</option>
+    <option value="B">후보 B — 통합 모달 1개 + 상단 탭</option>
+    <option value="C">후보 C — 불러오기는 모달 없이 파일 선택기 즉시 열기</option>
+  </select></div>
+  <div class="cands">
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — 각각 전용 모달 <span class="badge">추천</span></h3>
+      <div class="frame" style="min-height:330px">
+        <div class="mbar"><span>미리보기 전환:</span>
+          <button class="mbtn" type="button" data-swap-a="create" style="padding:2px 8px">만들기 모달</button>
+          <button class="mbtn" type="button" data-swap-a="import" style="padding:2px 8px">불러오기 모달</button>
+        </div>
+        <div class="moverlay" style="top:40px">
+          <div class="mdlg" id="a-create">
+            <div class="mdlg-head"><span>새 프로파일 만들기</span><button class="micon" type="button">✕</button></div>
+            <div class="plist" role="radiogroup" aria-label="프리셋">
+              <button class="pitem" type="button" role="radio" aria-checked="true" data-preset-name="Studio One">Studio One<small>Studio One · 빈 메인 페이지 1개</small></button>
+              <button class="pitem" type="button" role="radio" aria-checked="false" data-preset-name="VS Code">VS Code<small>VS Code · Git 최신화·config 저장</small></button>
+            </div>
+            <label class="mlabel">프로파일 이름<input class="minput" id="a-pname" value="Studio One" maxlength="40"></label>
+            <div class="mfoot"><button class="mbtn pri" type="button" id="a-create-go">만들기</button></div>
+            <p class="mgood hide" id="a-create-ok">새 프로파일로 전환했어요.</p>
+          </div>
+          <div class="mdlg hide" id="a-import">
+            <div class="mdlg-head"><span>프로파일 불러오기</span><button class="micon" type="button">✕</button></div>
+            <button class="mbtn" type="button" id="a-pick-file">JSON 파일 고르기 (샘플 선택)</button>
+            <div class="mmeta hide" id="a-meta"><b>studio-one-backup.json</b><br>Studio One · 폰 2페이지 · 태블릿 1페이지 · 데스크탑 1페이지</div>
+            <label class="mlabel hide" id="a-iname-wrap">프로파일 이름<input class="minput" id="a-iname" value="작업실 Studio One" maxlength="40"></label>
+            <div class="mfoot"><button class="mbtn pri" type="button" id="a-import-go" disabled>불러오기</button></div>
+            <p class="mgood hide" id="a-import-ok">불러온 프로파일로 전환했어요.</p>
+          </div>
+        </div>
+      </div>
+      <p>프리셋 만들기와 파일 불러오기를 각각 전용 모달로 엽니다. 불러오기는 파일 선택 후 프로그램·페이지 수 미리보기와 이름 수정을 보여 준 뒤 전송합니다.</p>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>각 모달이 2~3개 필드로 단순 + 불러오기 전 미리보기·오류 표시 안정(iOS Safari 호환) / 모달 종류가 2개.</p>
+      <p><b>추천 이유:</b> 파일 선택 후 오류(2MB 초과·잘못된 JSON)를 보여 줄 자리가 확실하고, 사본 이름을 미리 바꿀 수 있습니다.</p>
+    </article>
+
+    <article class="cand chosen" data-id="B">
+      <h3>후보 B — 불러오기/내보내기 통합 모달 + 상단 탭 <span class="badge adopted">채택</span></h3>
+      <div class="frame" style="min-height:330px">
+        <div class="mbar"><span>불러오기/내보내기 모달</span></div>
+        <div class="moverlay" style="top:40px">
+          <div class="mdlg">
+            <div class="mdlg-head"><span>불러오기/내보내기</span><button class="micon" type="button">✕</button></div>
+            <div class="mtabs">
+              <button type="button" aria-pressed="true" data-tab-b="preset">불러오기</button>
+              <button type="button" aria-pressed="false" data-tab-b="file">내보내기</button>
+            </div>
+            <div id="b-preset">
+              <button class="mbtn" type="button" style="width:100%">JSON 파일 고르기</button>
+              <p class="mnote" style="margin-top:6px">선택한 파일의 프로그램·페이지 수를 미리 보고 이름을 수정한 뒤 불러옵니다.</p>
+              <div class="mfoot" style="margin-top:8px"><button class="mbtn pri" type="button">불러오기</button></div>
+            </div>
+            <div id="b-file" class="hide">
+              <div class="mmeta">Studio One · 폰 2페이지 · 태블릿 1페이지 · 데스크탑 1페이지</div>
+              <div class="mfoot" style="margin-top:8px"><button class="mbtn pri" type="button">JSON 파일로 내보내기</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p><b>사용자 확정(2026-12-11):</b> 불러오기와 내보내기를 하나의 <b>불러오기/내보내기</b> 탭 모달로 통합합니다. 새 프로파일 만들기는 별도 모달로 엽니다.</p>
+    </article>
+
+    <article class="cand" data-id="C">
+      <h3>후보 C — 불러오기는 파일 선택기 즉시 열기</h3>
+      <div class="frame" style="min-height:330px">
+        <div class="mbar"><span>Studio One ▾ ⋯</span></div>
+        <div class="mbody">
+          <p class="mnote">메뉴에서 <b>프로파일 불러오기</b>를 누르면 모달 없이 OS 파일 선택기가 바로 열리고, 고른 즉시 <code>POST /import</code>를 보냅니다.</p>
+          <div class="mnotice"><span class="mbad">오류 시 격자 위 안내 줄에만 표시됨</span></div>
+        </div>
+      </div>
+      <p>메뉴 클릭 시 숨겨진 <code>&lt;input type="file"&gt;</code>을 바로 클릭해 즉시 업로드합니다.</p>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>누름 수 최소(2회) / 미리보기·이름 수정 불가, 오류 복구 자리가 약하고 iOS Safari에서 팝오버 닫힘 중 프로그래밍 <code>.click()</code> 차단 위험.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ===== 정할 것 3: 프로파일 삭제 확인 ===== -->
+<section class="element" id="el-delete" data-chosen="B">
+  <h2>정할 것 3. 프로파일 삭제 확인은 어떻게 받을까? <span class="status">확정 (B)</span></h2>
+  <div class="flow"><b>정해진 것.</b> 삭제는 <code>DELETE /api/v1/profiles/{id}</code>로 파일을 즉시 지운다(되돌리기 불가). 마지막 프로파일은 <code>409 LAST_PROFILE</code>로 막힌다. 기존 페이지·폴더 삭제는 영향 요약 확인 모달을 쓴다.</div>
+  <div class="pick">다시 보기: <select data-for="el-delete">
+    <option value="A">후보 A — 영향 요약 확인 모달 (페이지·폴더 삭제와 동일) (추천)</option>
+    <option value="B">후보 B — 프로파일 이름 재입력 확인 모달</option>
+    <option value="C">후보 C — 확인 없이 즉시 삭제 + 되돌리기 배너</option>
+  </select></div>
+  <div class="cands">
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — 영향 요약 확인 모달 <span class="badge">추천</span></h3>
+      <div class="frame" style="min-height:260px">
+        <div class="moverlay">
+          <div class="mdlg">
+            <div class="mdlg-head"><span>Studio One 프로파일을 삭제할까요?</span><button class="micon" type="button">✕</button></div>
+            <p class="mnote" style="color:var(--ink)">이 프로파일(Studio One)의 페이지 4개·버튼 18개가 모든 기기에서 사라집니다. 되돌릴 수 없어요.</p>
+            <p class="mnote">다른 프로파일에서 이 프로파일로 전환하는 버튼은 '연결 안 됨'으로 표시됩니다.</p>
+            <div class="mfoot"><button class="mbtn pri" type="button">프로파일 삭제</button></div>
+          </div>
+        </div>
+      </div>
+      <p>삭제되는 페이지·버튼 수와 다른 프로파일 전환 버튼 영향을 보여 주고 한 번 확인받습니다.</p>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>기존 페이지·폴더 삭제·기기 해제 모달과 100% 일관 + 모바일에서 빠른 조작 / 타이핑 2중 잠금은 없음.</p>
+      <p><b>추천 이유:</b> 개인용 로컬 도구이고 내보내기로 백업할 수 있어, 이름 재입력보다 기존 삭제 모달과 같은 1회 확인이 자연스럽습니다.</p>
+    </article>
+
+    <article class="cand chosen" data-id="B">
+      <h3>후보 B — 이름 재입력 확인 모달 <span class="badge adopted">채택</span></h3>
+      <div class="frame" style="min-height:260px">
+        <div class="moverlay">
+          <div class="mdlg">
+            <div class="mdlg-head"><span>Studio One 삭제</span><button class="micon" type="button">✕</button></div>
+            <p class="mnote">계속하려면 프로파일 이름 <b>Studio One</b>을 그대로 입력하세요.</p>
+            <input class="minput" id="b-del-in" placeholder="Studio One">
+            <div class="mfoot"><button class="mbtn pri" type="button" id="b-del-go" disabled>프로파일 삭제</button></div>
+          </div>
+        </div>
+      </div>
+      <p>프로파일 이름을 똑같이 입력해야 삭제 버튼이 활성화됩니다. 위 칸에 <code>Studio One</code>을 쳐 볼 수 있어요.</p>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>실수 삭제 방지 최대 / iPhone·iPad 터치 키보드에서 매번 이름 입력하는 마찰이 큼.</p>
+    </article>
+
+    <article class="cand" data-id="C">
+      <h3>후보 C — 즉시 삭제 + 5초 되돌리기 배너</h3>
+      <div class="frame" style="min-height:260px">
+        <div class="mbody">
+          <div class="mnotice"><span>Studio One을 삭제했어요.</span><button class="mbtn" type="button" style="padding:3px 8px">되돌리기</button></div>
+          <p class="mbad">주의: 서버 DELETE는 파일을 즉시 지우며, 재import 시 새 UUID가 발급돼 다른 프로파일의 전환 버튼 참조가 모두 깨집니다(A1 §9 확인 창 계약 위반).</p>
+        </div>
+      </div>
+      <p>모달 없이 바로 삭제하고 되돌리기 배너를 띄우는 방식입니다.</p>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>누름 수 1회 감소 / 서버 계약·화면 계약(A1 §9) 위반, 탭 닫힘 시 복구 불가.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ===== 예외 상태 6종 ===== -->
+<section id="except">
+  <h2>예외 상태 (6종 — 눌러서 확인)</h2>
+  <div class="state" role="group" aria-label="예외 상태 선택">
+    <button type="button" aria-pressed="true" data-ex="last">1. 마지막 프로파일 삭제 불가</button>
+    <button type="button" aria-pressed="false" data-ex="size">2. 불러오기 2MB 초과</button>
+    <button type="button" aria-pressed="false" data-ex="badjson">3. 잘못된 JSON/형식</button>
+    <button type="button" aria-pressed="false" data-ex="conflict">4. 미저장 충돌 중 시도</button>
+    <button type="button" aria-pressed="false" data-ex="presetfail">5. 프리셋 로드 실패</button>
+    <button type="button" aria-pressed="false" data-ex="offline">6. 오프라인 상태</button>
+  </div>
+  <div class="exbox" id="ex-view"></div>
+</section>
+
+<!-- ===== 명세 요약 ===== -->
+<section id="spec">
+  <h2>명세 요약 (V1-D3_명세.md)</h2>
+  <div class="wide">
+    <table>
+      <thead><tr><th>질문</th><th>확정 (2026-12-11)</th><th>핵심 내용</th></tr></thead>
+      <tbody>
+        <tr><td><b>Q1</b> 프로파일 메뉴 위치·순서</td><td><b>후보 C 변형 채택</b></td><td>프로파일 선택 버튼 통합. 하단: <code>새 프로파일 만들기</code> → <code>프로파일 수정</code>(이름 변경+삭제) → <code>불러오기/내보내기</code></td></tr>
+        <tr><td><b>Q2</b> 불러오기/내보내기 흐름</td><td><b>후보 B 변형 채택</b></td><td><code>불러오기/내보내기</code> 상단 탭 통합 모달 1개(새 프로파일 만들기는 별도 모달)</td></tr>
+        <tr><td><b>Q3</b> 삭제 확인 방식</td><td><b>후보 B 채택</b></td><td>프로파일 이름 재입력 확인 모달(<code>프로파일 수정</code>에서 겹친 창으로 열림)</td></tr>
+        <tr><td><b>Q4</b> 구현 담당 배정</td><td><b><code>[시니어]</code> 직접 구현</b></td><td><code>&lt;select&gt;</code> → 통합 메뉴 교체, <code>edit.spec.js</code> 3곳 갱신, <code>S.menu</code> 분리·경합 방어</td></tr>
+        <tr><td><b>Q5</b> <code>app/public/profiles.js</code> 분리</td><td><b>추가</b> (<code>index.html</code> 1줄)</td><td><code>edit.js</code> 700줄 초과 방지</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<script>
+// 후보 다시 보기 강조
+document.querySelectorAll(".pick select").forEach((sel) => {
+  sel.addEventListener("change", () => {
+    const sec = document.getElementById(sel.dataset.for);
+    sec.querySelectorAll(".cand").forEach((c) => c.classList.toggle("chosen", c.dataset.id === sel.value));
+  });
+});
+// 메뉴 토글 & 선택 메시지
+document.querySelectorAll("[data-toggle-menu]").forEach((btn) => {
+  btn.addEventListener("click", () => document.getElementById(btn.dataset.toggleMenu).classList.toggle("hide"));
+});
+document.querySelectorAll("[data-pick-msg]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.getElementById(btn.dataset.pickMsg).textContent = btn.dataset.msg;
+    btn.closest(".mmenu").classList.add("hide");
+  });
+});
+// 정할 것 2 후보 A 인터랙션
+document.querySelectorAll("[data-swap-a]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const isCreate = btn.dataset.swapA === "create";
+    document.getElementById("a-create").classList.toggle("hide", !isCreate);
+    document.getElementById("a-import").classList.toggle("hide", isCreate);
+  });
+});
+let aAutoName = "Studio One";
+document.querySelectorAll("#a-create .pitem").forEach((item) => {
+  item.addEventListener("click", () => {
+    document.querySelectorAll("#a-create .pitem").forEach((x) => x.setAttribute("aria-checked", String(x === item)));
+    const inp = document.getElementById("a-pname");
+    if (!inp.value.trim() || inp.value === aAutoName) inp.value = item.dataset.presetName;
+    aAutoName = item.dataset.presetName;
+  });
+});
+document.getElementById("a-create-go").addEventListener("click", () => document.getElementById("a-create-ok").classList.remove("hide"));
+document.getElementById("a-pick-file").addEventListener("click", () => {
+  document.getElementById("a-meta").classList.remove("hide");
+  document.getElementById("a-iname-wrap").classList.remove("hide");
+  document.getElementById("a-import-go").disabled = false;
+});
+document.getElementById("a-import-go").addEventListener("click", () => document.getElementById("a-import-ok").classList.remove("hide"));
+// 정할 것 2 후보 B 탭
+document.querySelectorAll("[data-tab-b]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const isPreset = btn.dataset.tabB === "preset";
+    document.querySelectorAll("[data-tab-b]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    document.getElementById("b-preset").classList.toggle("hide", !isPreset);
+    document.getElementById("b-file").classList.toggle("hide", isPreset);
+  });
+});
+// 정할 것 3 후보 B 이름 재입력
+document.getElementById("b-del-in").addEventListener("input", (e) => {
+  document.getElementById("b-del-go").disabled = e.target.value.trim() !== "Studio One";
+});
+// 예외 상태 6종
+const EX = {
+  last: `<div class="mdlg-head"><span>Studio One 프로파일을 삭제할까요?</span><span>✕</span></div>
+    <p class="mnote" style="margin:6px 0;color:var(--ink)">이 프로파일(Studio One)의 페이지 1개·버튼 4개가 모든 기기에서 사라집니다.</p>
+    <p class="mbad" role="status">마지막 프로파일은 지울 수 없어요.</p>
+    <div class="mfoot" style="margin-top:8px"><button class="mbtn pri" type="button" disabled>프로파일 삭제</button></div>`,
+  size: `<div class="mdlg-head"><span>프로파일 불러오기</span><span>✕</span></div>
+    <p class="mnote" style="margin:6px 0">선택한 파일: <b>huge-backup.json</b> (2.6MB)</p>
+    <p class="mbad" role="status">파일이 2MB를 넘어 불러올 수 없어요.</p>
+    <div class="mfoot" style="margin-top:8px"><button class="mbtn pri" type="button" disabled>불러오기</button></div>`,
+  badjson: `<div class="mdlg-head"><span>프로파일 불러오기</span><span>✕</span></div>
+    <p class="mnote" style="margin:6px 0">선택한 파일: <b>other-app.json</b></p>
+    <p class="mbad" role="status">DAW Deck 프로파일 파일이 아니에요.</p>
+    <div class="mfoot" style="margin-top:8px"><button class="mbtn pri" type="button" disabled>불러오기</button></div>`,
+  conflict: `<div class="mnotice"><span class="mbad">저장되지 않은 편집이 있어요. 먼저 저장하거나 충돌을 해결하세요.</span></div>
+    <p class="mnote" style="margin-top:8px">사이드바의 <b>최신 배치 불러오기</b> 또는 <b>내 편집 다시 적용</b>을 끝내기 전에는 프로파일 전환·내보내기·삭제를 진행하지 않아 편집 유실을 막습니다.</p>`,
+  presetfail: `<div class="mdlg-head"><span>새 프로파일 만들기</span><span>✕</span></div>
+    <p class="mbad" role="status" style="margin:6px 0">프리셋 목록을 불러오지 못했어요.</p>
+    <button class="mbtn" type="button">다시 시도</button>`,
+  offline: `<div class="mnotice"><span class="mbad">에이전트에 연결되지 않았어요. 다시 연결하세요.</span><button class="mbtn" type="button" style="padding:3px 8px">다시 연결</button></div>
+    <p class="mnote" style="margin-top:8px">오프라인에서는 프로파일 만들기·불러오기·내보내기·이름 변경·삭제 요청을 보내지 않고 안내 줄로 알립니다.</p>`
+};
+const exView = document.getElementById("ex-view");
+function showEx(k) {
+  exView.innerHTML = EX[k];
+  document.querySelectorAll("[data-ex]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ex === k)));
+}
+document.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => showEx(b.dataset.ex)));
+showEx("last");
+</script>
+</body>
+</html>
