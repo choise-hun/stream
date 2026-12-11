@@ -350,3 +350,44 @@ test('편집 모드에서는 키를 실행하지 않고, 사용 모드로 접으
   const press = d.calls.find((c) => c.path === '/api/v1/press');
   expect(press.body.revision).toBe(4);
 });
+
+// PR 11 리뷰 반영 (Codex P2 3건)
+test('리뷰1 프로파일 전환 요청이 느린 사이 생긴 편집은 잃지 않는다(전환 취소 후 저장)', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const second = uuidN(2);
+  const other = { ...profileOf({ name: 'Second', pages: 1 }), id: second };
+  const d = await open(page, {
+    profiles: [{ id: PID, name: 'Studio One', adapter: 'studio-one' }, { id: second, name: 'Second', adapter: 'studio-one' }],
+    reply: ({ method, path }) => (method === 'GET' && path === `/api/v1/profiles/${second}` ? { gate, body: { ok: true, profile: other } } : undefined),
+  });
+  await page.getByLabel('프로파일').selectOption(second);
+  await cell(page, 10).click(); // 전환 응답을 기다리는 동안 편집
+  await page.getByRole('button', { name: '명령 실행' }).click();
+  release();
+  await expect(page.locator('.instruction, .hint, [role="status"]').filter({ hasText: '전환을 취소' }).first()).toBeVisible();
+  await expect(status(page)).toContainText('저장됨');
+  expect(puts(d).at(-1).path).toBe(`/api/v1/profiles/${PID}/layouts/desktop`);
+  expect(puts(d).at(-1).body.layout.pages[0].slots[10]).toBeTruthy();
+  expect(await page.evaluate(() => localStorage.getItem('sds.profileId'))).not.toBe(second);
+});
+
+test('리뷰2 편집 중 늦게 온 배치 다시 읽기는 저장 전 편집을 덮지 않는다', async ({ page }) => {
+  const d = await open(page);
+  await cell(page, 0).click();
+  await page.locator('[data-f="label"]').fill('바뀐 이름');
+  const before = d.calls.filter((c) => c.method === 'GET' && c.path === `/api/v1/profiles/${PID}`).length;
+  await page.evaluate(() => reloadLayout());
+  expect(d.calls.filter((c) => c.method === 'GET' && c.path === `/api/v1/profiles/${PID}`).length).toBe(before);
+  await expect(status(page)).toContainText('저장됨');
+  expect(puts(d).at(-1).body.layout.pages[0].slots[0].label).toBe('바뀐 이름');
+});
+
+test('리뷰3 페이지 이름 입력 중 배경 렌더가 일어나도 입력한 이름이 남는다', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: '페이지 메뉴' }).click();
+  await page.getByRole('menuitem', { name: '페이지 이름 변경' }).click();
+  await page.locator('[data-f="name"]').fill('쓰는 중');
+  await page.evaluate(() => render());
+  await expect(page.locator('[data-f="name"]')).toHaveValue('쓰는 중');
+});

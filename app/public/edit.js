@@ -164,6 +164,8 @@ async function switchProfile(id) {
     const next = p.body.profile, lay = next.layouts[S.editDevice];
     if (!lay) { S.hint = "이 프로파일에는 이 기기 종류의 배치가 없어요."; return render(); }
     const cm = await fetchCommands(next);
+    // 요청이 느리던 사이 편집이 생겼으면 교체하지 않는다(저장 대기 편집을 잃지 않게). 이 검사와 교체 사이에는 await가 없다.
+    if (S.save.dirty || S.save.inflight) { S.hint = "편집 중이라 전환을 취소했어요. 저장된 뒤 다시 고르세요."; return render(); }
     S.profile = next; S.layout = lay; Object.assign(S, cm);
     localStorage.setItem(PROFILE_KEY, next.id);
     S.pageId = lay.pages[0]?.id || null; S.run = {}; S.hint = ""; resetEdit(true); render();
@@ -369,6 +371,7 @@ function editChange(t) {
   markDirty(); render();
 }
 function editInput(t) {
+  if (t.dataset.f === "name" && S.modal && S.modal.kind === "rename") { S.modal.value = t.value; return; } // 배경 렌더가 입력 중 이름을 지우지 않게
   if (t.dataset.input !== "label") return;
   const b = selectedButton();
   if (!b) return;
