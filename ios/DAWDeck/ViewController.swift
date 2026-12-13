@@ -1,11 +1,12 @@
 import UIKit
 import WebKit
 
-final class ViewController: UIViewController, WKNavigationDelegate {
+final class ViewController: UIViewController, WKNavigationDelegate, WKDownloadDelegate {
     private let serverURLKey = "dawdeck_server_url"
     private let defaultPort = 8420
 
     private var webView: WKWebView!
+    private var pendingDownloads: [ObjectIdentifier: URL] = [:]
     private var setupContainer: UIView!
     private var urlField: UITextField!
     private var statusLabel: UILabel!
@@ -216,6 +217,81 @@ final class ViewController: UIViewController, WKNavigationDelegate {
 
     private func loadServer(_ url: URL) {
         webView.load(URLRequest(url: url))
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        preferences: WKWebpagePreferences,
+        decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
+    ) {
+        if navigationAction.shouldPerformDownload {
+            decisionHandler(.download, preferences)
+        } else {
+            decisionHandler(.allow, preferences)
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        if navigationResponse.canShowMIMEType {
+            decisionHandler(.allow)
+        } else {
+            decisionHandler(.download)
+        }
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(
+        _ download: WKDownload,
+        decideDestinationUsing response: URLResponse,
+        suggestedFilename: String,
+        completionHandler: @escaping (URL?) -> Void
+    ) {
+        let rawName = URL(fileURLWithPath: suggestedFilename).lastPathComponent
+        let safeName = rawName.isEmpty ? "profile.json" : rawName
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dawdeck-dl-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            let tempURL = tempDir.appendingPathComponent(safeName)
+            pendingDownloads[ObjectIdentifier(download)] = tempURL
+            completionHandler(tempURL)
+        } catch {
+            completionHandler(nil)
+        }
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let fileURL = pendingDownloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        let tempDir = fileURL.deletingLastPathComponent()
+
+        let activityVC = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+        activityVC.completionWithItemsHandler = { _, _, _, _ in
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        if let popover = activityVC.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        present(activityVC, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let fileURL = pendingDownloads.removeValue(forKey: ObjectIdentifier(download)) {
+            try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
