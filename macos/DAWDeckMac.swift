@@ -2,10 +2,11 @@ import Cocoa
 import ApplicationServices
 import WebKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var statusItem: NSStatusItem!
     private var serverProcess: Process?
     private var outputPipe: Pipe?
+    private var pendingDownloads: [ObjectIdentifier: (tempURL: URL, suggestedFilename: String)] = [:]
     private var logLines: [String] = []
     private let maxLogLines = 200
 
@@ -333,7 +334,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         deckWebView.load(URLRequest(url: url))
     }
 
-    // MARK: - WKNavigationDelegate & WKUIDelegate
+    // MARK: - WKNavigationDelegate, WKUIDelegate & WKDownloadDelegate
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        preferences: WKWebpagePreferences,
+        decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
+    ) {
+        if navigationAction.shouldPerformDownload {
+            decisionHandler(.download, preferences)
+        } else {
+            decisionHandler(.allow, preferences)
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        if navigationResponse.canShowMIMEType {
+            decisionHandler(.allow)
+        } else {
+            decisionHandler(.download)
+        }
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(
+        _ download: WKDownload,
+        decideDestinationUsing response: URLResponse,
+        suggestedFilename: String,
+        completionHandler: @escaping (URL?) -> Void
+    ) {
+        let rawName = URL(fileURLWithPath: suggestedFilename).lastPathComponent
+        let safeName = rawName.isEmpty ? "profile.json" : rawName
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dawdeck-dl-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            let tempURL = tempDir.appendingPathComponent(safeName)
+            pendingDownloads[ObjectIdentifier(download)] = (tempURL: tempURL, suggestedFilename: safeName)
+            completionHandler(tempURL)
+        } catch {
+            appendLog("[다운로드] 임시 경로 생성 실패: \(error.localizedDescription)")
+            completionHandler(nil)
+        }
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let entry = pendingDownloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        let tempDir = entry.tempURL.deletingLastPathComponent()
+
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = entry.suggestedFilename
+        panel.canCreateDirectories = true
+        panel.beginSheetModal(for: deckWindow) { [weak self] response in
+            defer { try? FileManager.default.removeItem(at: tempDir) }
+            guard response == .OK, let destURL = panel.url else { return }
+            do {
+                let fm = FileManager.default
+                if fm.fileExists(atPath: destURL.path) {
+                    try fm.removeItem(at: destURL)
+                }
+                try fm.moveItem(at: entry.tempURL, to: destURL)
+                self?.appendLog("[다운로드] 저장 완료: \(destURL.path)")
+            } catch {
+                self?.appendLog("[다운로드] 저장 실패: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let entry = pendingDownloads.removeValue(forKey: ObjectIdentifier(download)) {
+            try? FileManager.default.removeItem(at: entry.tempURL.deletingLastPathComponent())
+        }
+        appendLog("[다운로드] 실패: \(error.localizedDescription)")
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         attemptLocalAutoPairIfNeeded()
@@ -364,32 +449,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         guard autoPairAttemptedForCode != code else { return }
 
         let js = """
-        (async () => {
-          try {
-            const st = await fetch('/api/v1/status', { credentials: 'same-origin' }).then(r => r.json());
-            if (st && st.paired) return 'already_paired';
-            const res = await fetch('/api/v1/pair', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ code: '\(code)', deviceName: 'Mac 로컬 클라이언트' })
-            });
-            if (res.ok) {
-              location.reload();
-              return 'paired';
-            }
-            return 'pair_failed:' + res.status;
-          } catch (e) {
-            return 'error:' + (e && e.message ? e.message : String(e));
+        const stRes = await fetch('/api/v1/status', { credentials: 'same-origin' });
+        const st = await stRes.json();
+        if (st && st.paired) return { status: 'already_paired' };
+        const res = await fetch('/api/v1/pair', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: code, deviceName: 'Mac 로컬 클라이언트' })
+        });
+        if (!res.ok) return { status: 'pair_failed', httpStatus: res.status };
+        let nextCode = '';
+        try {
+          const codeRes = await fetch('/api/v1/pairing-codes', {
+            method: 'POST',
+            credentials: 'same-origin'
+          });
+          if (codeRes.ok) {
+            const data = await codeRes.json();
+            if (data && typeof data.code === 'string') nextCode = data.code;
           }
-        })();
+        } catch (_) {}
+        return { status: 'paired', nextCode: nextCode };
         """
         autoPairAttemptedForCode = code
-        deckWebView.evaluateJavaScript(js) { [weak self] result, error in
-            if let error {
-                self?.appendLog("[클라이언트] 자동 연결 확인 오류: \(error.localizedDescription)")
-            } else if let text = result as? String, text.hasPrefix("pair_failed") || text.hasPrefix("error") {
-                self?.appendLog("[클라이언트] 자동 연결 결과: \(text)")
+        deckWebView.callAsyncJavaScript(js, arguments: ["code": code], in: nil, in: .page) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .failure(let error):
+                    self.appendLog("[클라이언트] 자동 연결 확인 오류: \(error.localizedDescription)")
+                case .success(let value):
+                    guard let dict = value as? [String: Any], let status = dict["status"] as? String else { return }
+                    if status == "paired" {
+                        guard self.pairingCode == code else { return }
+                        if let nextCode = dict["nextCode"] as? String, nextCode.count == 6, Int(nextCode) != nil {
+                            self.pairingCode = nextCode
+                            self.autoPairAttemptedForCode = nextCode
+                            self.appendLog("[연결 코드] 로컬 자동 연결 완료 — 폰/아이패드용 새 연결 코드 발급: \(nextCode)")
+                        } else {
+                            self.pairingCode = "사용됨 (새 코드 발급 필요)"
+                            self.appendLog("[연결 코드] 로컬 자동 연결 완료 — 새 코드 자동 발급에 실패해 '새 코드 발급'이 필요합니다.")
+                        }
+                        self.updateUI()
+                        self.loadDeckURL()
+                    } else if status == "pair_failed" {
+                        let httpStatus = dict["httpStatus"] as? Int ?? 0
+                        self.appendLog("[클라이언트] 자동 연결 실패: HTTP \(httpStatus)")
+                    }
+                }
             }
         }
     }
@@ -603,14 +711,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             }
             guard let text = String(data: data, encoding: .utf8) else { return }
             DispatchQueue.main.async {
-                self?.handleOutput(text)
+                guard let self, self.outputPipe === pipe else { return }
+                self.handleOutput(text)
             }
         }
 
         proc.terminationHandler = { [weak self] process in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.serverProcess === process else { return }
                 self.outputPipe?.fileHandleForReading.readabilityHandler = nil
+                self.outputPipe = nil
+                self.serverProcess = nil
                 self.isRunning = false
                 self.appendLog("[종료] 서버 종료됨 (코드 \(process.terminationStatus))")
                 self.updateUI()
@@ -624,6 +735,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             appendLog("[시작] \(nodePath) \(serverJS.path) (PORT=\(port))")
             updateUI()
         } catch {
+            pipe.fileHandleForReading.readabilityHandler = nil
+            outputPipe = nil
+            proc.terminationHandler = nil
             appendLog("[오류] 서버 실행 실패: \(error.localizedDescription)")
             updateUI()
         }
@@ -632,9 +746,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func stopServer() {
         outputPipe?.fileHandleForReading.readabilityHandler = nil
         outputPipe = nil
-        if let proc = serverProcess, proc.isRunning {
-            proc.terminate()
-            proc.waitUntilExit()
+        if let proc = serverProcess {
+            proc.terminationHandler = nil
+            if proc.isRunning {
+                proc.terminate()
+                proc.waitUntilExit()
+            }
         }
         serverProcess = nil
         isRunning = false
