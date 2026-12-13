@@ -1,0 +1,797 @@
+import Cocoa
+import ApplicationServices
+import WebKit
+
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+    private var statusItem: NSStatusItem!
+    private var serverProcess: Process?
+    private var outputPipe: Pipe?
+    private var logLines: [String] = []
+    private let maxLogLines = 200
+
+    private var pairingCode: String = "대기 중..."
+    private var addresses: [String] = []
+    private var isRunning: Bool = false
+    private var loadedCommandsCount: Int? = nil
+    private var resolvedMappingPath: String? = nil
+    private var hasOpenedDeckOnLaunch: Bool = false
+    private var autoPairAttemptedForCode: String? = nil
+    private let port: Int = 8420
+
+    // Menu bar items
+    private var statusMenuItem: NSMenuItem!
+    private var codeMenuItem: NSMenuItem!
+    private var addressesMenuItem: NSMenuItem!
+    private var axMenuItem: NSMenuItem!
+    private var autoMenuItem: NSMenuItem!
+
+    // Server management window UI
+    private var mainWindow: NSWindow!
+    private var winStatusLabel: NSTextField!
+    private var winMappingLabel: NSTextField!
+    private var winCodeLabel: NSTextField!
+    private var winAddressesLabel: NSTextField!
+    private var winAxButton: NSButton!
+    private var winAutoButton: NSButton!
+    private var winLogView: NSTextView!
+
+    // Embedded local client window UI
+    private var deckWindow: NSWindow!
+    private var deckWebView: WKWebView!
+    private var deckPinButton: NSButton!
+    private var isDeckFloating: Bool = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupAppMenu()
+        setupMainWindow()
+        setupDeckWindow()
+        setupStatusItem()
+        cleanupOrphanedServerIfNeeded()
+        startServer()
+        showDeckWindow()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        refreshPermissionStatus()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            showDeckWindow()
+        }
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        stopServer()
+    }
+
+    private func setupAppMenu() {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(NSMenuItem(title: "로컬 데크 열기", action: #selector(showDeckWindow), keyEquivalent: "d"))
+        appMenu.addItem(NSMenuItem(title: "서버 관리 창 열기", action: #selector(showMainWindow), keyEquivalent: "o"))
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(NSMenuItem(title: "DAW Deck 종료", action: #selector(quitApp), keyEquivalent: "q"))
+        appMenuItem.submenu = appMenu
+
+        let editMenuItem = NSMenuItem()
+        mainMenu.addItem(editMenuItem)
+        let editMenu = NSMenu(title: "편집")
+        editMenu.addItem(NSMenuItem(title: "실행 취소", action: Selector(("undo:")), keyEquivalent: "z"))
+        editMenu.addItem(NSMenuItem(title: "오려두기", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: "복사", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        editMenu.addItem(NSMenuItem(title: "붙여넣기", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        editMenu.addItem(NSMenuItem(title: "모두 선택", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        editMenuItem.submenu = editMenu
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    private func setupMainWindow() {
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 520),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "DAW Deck — 서버 관리"
+        win.center()
+        win.isReleasedWhenClosed = false
+        win.backgroundColor = NSColor(srgbRed: 0x12/255.0, green: 0x13/255.0, blue: 0x17/255.0, alpha: 1)
+
+        let root = NSView(frame: win.contentView!.bounds)
+        root.autoresizingMask = [.width, .height]
+        win.contentView = root
+
+        let contentStack = NSStackView()
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        contentStack.orientation = .vertical
+        contentStack.alignment = .leading
+        contentStack.spacing = 10
+        root.addSubview(contentStack)
+
+        winStatusLabel = NSTextField(labelWithString: "서버 상태: 시작 중...")
+        winStatusLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        winStatusLabel.textColor = .white
+
+        winMappingLabel = NSTextField(labelWithString: "명령 매핑: 확인 중...")
+        winMappingLabel.font = .systemFont(ofSize: 12, weight: .regular)
+        winMappingLabel.textColor = NSColor(white: 0.78, alpha: 1)
+
+        let codeRow = NSStackView()
+        codeRow.orientation = .horizontal
+        codeRow.spacing = 10
+        codeRow.alignment = .centerY
+
+        winCodeLabel = NSTextField(labelWithString: "연결 코드: ------")
+        winCodeLabel.font = .monospacedDigitSystemFont(ofSize: 22, weight: .bold)
+        winCodeLabel.textColor = NSColor(srgbRed: 0xf2/255.0, green: 0xa5/255.0, blue: 0x41/255.0, alpha: 1)
+
+        let copyCodeBtn = NSButton(title: "코드 복사", target: self, action: #selector(copyPairingCode))
+        copyCodeBtn.bezelStyle = .rounded
+
+        let reissueBtn = NSButton(title: "새 코드 발급", target: self, action: #selector(reissueCode))
+        reissueBtn.bezelStyle = .rounded
+
+        codeRow.addArrangedSubview(winCodeLabel)
+        codeRow.addArrangedSubview(copyCodeBtn)
+        codeRow.addArrangedSubview(reissueBtn)
+
+        winAddressesLabel = NSTextField(wrappingLabelWithString: "접속 주소: 확인 중...")
+        winAddressesLabel.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        winAddressesLabel.textColor = NSColor(white: 0.85, alpha: 1)
+        winAddressesLabel.isSelectable = true
+
+        let btnRow1 = NSStackView()
+        btnRow1.orientation = .horizontal
+        btnRow1.spacing = 8
+
+        let openDeckBtn = NSButton(title: "로컬 데크 열기", target: self, action: #selector(showDeckWindow))
+        openDeckBtn.bezelStyle = .rounded
+
+        let openBrowserBtn = NSButton(title: "브라우저에서 열기", target: self, action: #selector(openInBrowser))
+        openBrowserBtn.bezelStyle = .rounded
+
+        let copyAddrBtn = NSButton(title: "첫 주소 복사", target: self, action: #selector(copyFirstAddress))
+        copyAddrBtn.bezelStyle = .rounded
+
+        let restartBtn = NSButton(title: "서버 재시작", target: self, action: #selector(restartServer))
+        restartBtn.bezelStyle = .rounded
+
+        btnRow1.addArrangedSubview(openDeckBtn)
+        btnRow1.addArrangedSubview(openBrowserBtn)
+        btnRow1.addArrangedSubview(copyAddrBtn)
+        btnRow1.addArrangedSubview(restartBtn)
+
+        let btnRow2 = NSStackView()
+        btnRow2.orientation = .horizontal
+        btnRow2.spacing = 8
+
+        winAxButton = NSButton(title: "손쉬운 사용 권한 확인", target: self, action: #selector(openAccessibilitySettings))
+        winAxButton.bezelStyle = .rounded
+        winAxButton.toolTip = "앱을 다시 빌드한 경우 시스템 설정 > 손쉬운 사용에서 DAW Deck 항목을 껐다 켜거나 제거 후 다시 추가하세요."
+
+        winAutoButton = NSButton(title: "자동화(System Events) 권한 확인", target: self, action: #selector(requestAutomationPermission))
+        winAutoButton.bezelStyle = .rounded
+        winAutoButton.toolTip = "Studio Pro로 단축키를 보내려면 System Events 제어 권한이 필요합니다."
+
+        btnRow2.addArrangedSubview(winAxButton)
+        btnRow2.addArrangedSubview(winAutoButton)
+
+        let logHeader = NSTextField(labelWithString: "서버 로그")
+        logHeader.font = .systemFont(ofSize: 12, weight: .medium)
+        logHeader.textColor = NSColor(white: 0.65, alpha: 1)
+
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+
+        let tv = NSTextView()
+        tv.isEditable = false
+        tv.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
+        tv.backgroundColor = NSColor(srgbRed: 0x0b/255.0, green: 0x0c/255.0, blue: 0x0f/255.0, alpha: 1)
+        tv.textColor = NSColor(white: 0.88, alpha: 1)
+        tv.autoresizingMask = [.width]
+        scroll.documentView = tv
+        winLogView = tv
+
+        contentStack.addArrangedSubview(winStatusLabel)
+        contentStack.addArrangedSubview(winMappingLabel)
+        contentStack.addArrangedSubview(codeRow)
+        contentStack.addArrangedSubview(winAddressesLabel)
+        contentStack.addArrangedSubview(btnRow1)
+        contentStack.addArrangedSubview(btnRow2)
+        contentStack.addArrangedSubview(logHeader)
+        contentStack.addArrangedSubview(scroll)
+
+        NSLayoutConstraint.activate([
+            contentStack.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
+            contentStack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
+            contentStack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            contentStack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+            scroll.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 210),
+        ])
+
+        mainWindow = win
+    }
+
+    private func setupDeckWindow() {
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "DAW Deck"
+        win.minSize = NSSize(width: 420, height: 380)
+        win.center()
+        win.isReleasedWhenClosed = false
+        win.backgroundColor = NSColor(srgbRed: 0x0e/255.0, green: 0x0f/255.0, blue: 0x12/255.0, alpha: 1)
+
+        let root = NSView(frame: win.contentView!.bounds)
+        root.autoresizingMask = [.width, .height]
+        win.contentView = root
+
+        let bar = NSView()
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.wantsLayer = true
+        bar.layer?.backgroundColor = NSColor(srgbRed: 0x16/255.0, green: 0x18/255.0, blue: 0x1d/255.0, alpha: 1).cgColor
+        root.addSubview(bar)
+
+        let barStack = NSStackView()
+        barStack.translatesAutoresizingMaskIntoConstraints = false
+        barStack.orientation = .horizontal
+        barStack.alignment = .centerY
+        barStack.spacing = 8
+        bar.addSubview(barStack)
+
+        let titleLabel = NSTextField(labelWithString: "로컬 컨트롤러 (localhost:\(port))")
+        titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        titleLabel.textColor = NSColor(white: 0.72, alpha: 1)
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let reloadBtn = NSButton(title: "새로고침", target: self, action: #selector(reloadDeckView))
+        reloadBtn.bezelStyle = .rounded
+        reloadBtn.controlSize = .small
+
+        deckPinButton = NSButton(title: "항상 위에: 꺼짐", target: self, action: #selector(toggleDeckFloating))
+        deckPinButton.bezelStyle = .rounded
+        deckPinButton.controlSize = .small
+
+        let serverWinBtn = NSButton(title: "서버 관리", target: self, action: #selector(showMainWindow))
+        serverWinBtn.bezelStyle = .rounded
+        serverWinBtn.controlSize = .small
+
+        barStack.addArrangedSubview(titleLabel)
+        barStack.addArrangedSubview(spacer)
+        barStack.addArrangedSubview(reloadBtn)
+        barStack.addArrangedSubview(deckPinButton)
+        barStack.addArrangedSubview(serverWinBtn)
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        let wv = WKWebView(frame: .zero, configuration: config)
+        wv.translatesAutoresizingMaskIntoConstraints = false
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        wv.setValue(false, forKey: "drawsBackground")
+        root.addSubview(wv)
+        deckWebView = wv
+
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: root.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 36),
+
+            barStack.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 12),
+            barStack.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -12),
+            barStack.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+
+            wv.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            wv.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            wv.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            wv.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+        ])
+
+        deckWindow = win
+    }
+
+    @objc private func showMainWindow() {
+        mainWindow.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        refreshPermissionStatus()
+    }
+
+    @objc private func showDeckWindow() {
+        deckWindow.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        if deckWebView.url == nil && isRunning {
+            loadDeckURL()
+        }
+    }
+
+    @objc private func reloadDeckView() {
+        loadDeckURL()
+    }
+
+    @objc private func toggleDeckFloating() {
+        isDeckFloating.toggle()
+        deckWindow.level = isDeckFloating ? .floating : .normal
+        deckPinButton.title = isDeckFloating ? "항상 위에: 켜짐" : "항상 위에: 꺼짐"
+    }
+
+    private func loadDeckURL() {
+        guard let url = URL(string: "http://localhost:\(port)/") else { return }
+        deckWebView.load(URLRequest(url: url))
+    }
+
+    // MARK: - WKNavigationDelegate & WKUIDelegate
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        attemptLocalAutoPairIfNeeded()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        appendLog("[클라이언트] 로컬 페이지 로드 대기 중: \(error.localizedDescription)")
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping ([URL]?) -> Void
+    ) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for: deckWindow) { response in
+            completionHandler(response == .OK ? panel.urls : nil)
+        }
+    }
+
+    private func attemptLocalAutoPairIfNeeded() {
+        let code = pairingCode
+        guard code.count == 6, Int(code) != nil else { return }
+        guard autoPairAttemptedForCode != code else { return }
+
+        let js = """
+        (async () => {
+          try {
+            const st = await fetch('/api/v1/status', { credentials: 'same-origin' }).then(r => r.json());
+            if (st && st.paired) return 'already_paired';
+            const res = await fetch('/api/v1/pair', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: '\(code)', deviceName: 'Mac 로컬 클라이언트' })
+            });
+            if (res.ok) {
+              location.reload();
+              return 'paired';
+            }
+            return 'pair_failed:' + res.status;
+          } catch (e) {
+            return 'error:' + (e && e.message ? e.message : String(e));
+          }
+        })();
+        """
+        autoPairAttemptedForCode = code
+        deckWebView.evaluateJavaScript(js) { [weak self] result, error in
+            if let error {
+                self?.appendLog("[클라이언트] 자동 연결 확인 오류: \(error.localizedDescription)")
+            } else if let text = result as? String, text.hasPrefix("pair_failed") || text.hasPrefix("error") {
+                self?.appendLog("[클라이언트] 자동 연결 결과: \(text)")
+            }
+        }
+    }
+
+    private func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = statusItem.button {
+            if let img = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "DAW Deck") {
+                img.isTemplate = true
+                button.image = img
+            } else {
+                button.title = "DD"
+            }
+        }
+
+        let menu = NSMenu()
+        let showDeckItem = NSMenuItem(title: "로컬 데크 열기", action: #selector(showDeckWindow), keyEquivalent: "d")
+        showDeckItem.target = self
+        menu.addItem(showDeckItem)
+
+        let showItem = NSMenuItem(title: "서버 관리 창 열기", action: #selector(showMainWindow), keyEquivalent: "")
+        showItem.target = self
+        menu.addItem(showItem)
+        menu.addItem(NSMenuItem.separator())
+
+        statusMenuItem = NSMenuItem(title: "DAW Deck: 시작 중...", action: nil, keyEquivalent: "")
+        statusMenuItem.isEnabled = false
+        menu.addItem(statusMenuItem)
+
+        codeMenuItem = NSMenuItem(title: "연결 코드: -", action: #selector(copyPairingCode), keyEquivalent: "")
+        codeMenuItem.target = self
+        menu.addItem(codeMenuItem)
+
+        let reissueItem = NSMenuItem(title: "새 연결 코드 발급", action: #selector(reissueCode), keyEquivalent: "r")
+        reissueItem.target = self
+        menu.addItem(reissueItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        addressesMenuItem = NSMenuItem(title: "접속 주소 없음", action: nil, keyEquivalent: "")
+        addressesMenuItem.submenu = NSMenu()
+        menu.addItem(addressesMenuItem)
+
+        let openBrowserItem = NSMenuItem(title: "브라우저에서 열기 (localhost:8420)", action: #selector(openInBrowser), keyEquivalent: "o")
+        openBrowserItem.target = self
+        menu.addItem(openBrowserItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        axMenuItem = NSMenuItem(title: "손쉬운 사용 권한 확인...", action: #selector(openAccessibilitySettings), keyEquivalent: "")
+        axMenuItem.target = self
+        menu.addItem(axMenuItem)
+
+        autoMenuItem = NSMenuItem(title: "자동화(System Events) 권한 확인...", action: #selector(requestAutomationPermission), keyEquivalent: "")
+        autoMenuItem.target = self
+        menu.addItem(autoMenuItem)
+
+        let restartItem = NSMenuItem(title: "서버 재시작", action: #selector(restartServer), keyEquivalent: "")
+        restartItem.target = self
+        menu.addItem(restartItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        let quitItem = NSMenuItem(title: "DAW Deck 종료", action: #selector(quitApp), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        statusItem.menu = menu
+    }
+
+    private func cleanupOrphanedServerIfNeeded() {
+        let killer = Process()
+        killer.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        killer.arguments = ["-f", "DAW Deck.app/Contents/Resources/server/app/server.js"]
+        try? killer.run()
+        killer.waitUntilExit()
+    }
+
+    private func automationPermissionStatus(askUser: Bool) -> OSStatus {
+        guard let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.systemevents").aeDesc else {
+            return OSStatus(procNotFound)
+        }
+        return AEDeterminePermissionToAutomateTarget(target, typeWildCard, typeWildCard, askUser)
+    }
+
+    private func refreshPermissionStatus() {
+        let axTrusted = AXIsProcessTrusted()
+        axMenuItem.title = axTrusted
+            ? "손쉬운 사용 권한: 허용됨"
+            : "⚠️ 손쉬운 사용 권한 필요 (클릭하여 설정 열기)"
+        winAxButton.title = axTrusted ? "손쉬운 사용: 허용됨" : "손쉬운 사용 권한 허용하기"
+
+        let aeStatus = automationPermissionStatus(askUser: false)
+        switch aeStatus {
+        case noErr:
+            autoMenuItem.title = "자동화(System Events): 허용됨"
+            winAutoButton.title = "자동화(System Events): 허용됨"
+        case OSStatus(errAEEventNotPermitted):
+            autoMenuItem.title = "⚠️ 자동화 권한 거부됨 (설정에서 허용 필요)"
+            winAutoButton.title = "자동화 권한 설정 열기"
+        default:
+            autoMenuItem.title = "⚠️ 자동화(System Events) 권한 확인 필요"
+            winAutoButton.title = "자동화 권한 요청하기"
+        }
+    }
+
+    private func findNodeExecutable() -> String? {
+        let candidates = [
+            "/usr/local/bin/node",
+            "/opt/homebrew/bin/node",
+            "/usr/bin/node"
+        ]
+        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
+            return path
+        }
+        let nvmDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nvm/versions/node").path
+        if let versions = try? FileManager.default.contentsOfDirectory(atPath: nvmDir) {
+            for v in versions.sorted().reversed() {
+                let p = "\(nvmDir)/\(v)/bin/node"
+                if FileManager.default.isExecutableFile(atPath: p) {
+                    return p
+                }
+            }
+        }
+        return nil
+    }
+
+    private func resolveMappingPath(resourceURL: URL, env: [String: String]) -> String? {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        var candidates: [String] = []
+        if let explicit = env["MAPPING"], !explicit.isEmpty {
+            candidates.append(explicit)
+        }
+        candidates.append(home.appendingPathComponent("Documents/DAW Deck/out/mapping.json").path)
+        candidates.append(home.appendingPathComponent("code/streamdeckstyle/out/mapping.json").path)
+        candidates.append(resourceURL.appendingPathComponent("server/out/mapping.json").path)
+        for path in candidates where fm.fileExists(atPath: path) {
+            return path
+        }
+        return nil
+    }
+
+    private func ensureDataDirectory() -> URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dataDir = appSupport.appendingPathComponent("DAW Deck/data", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        return dataDir
+    }
+
+    private func startServer() {
+        stopServer()
+        addresses = []
+        pairingCode = "시작 중..."
+        loadedCommandsCount = nil
+        resolvedMappingPath = nil
+        autoPairAttemptedForCode = nil
+        updateUI()
+
+        guard let nodePath = findNodeExecutable() else {
+            appendLog("[오류] Node.js를 찾을 수 없습니다. /usr/local/bin/node 또는 Homebrew node가 필요합니다.")
+            winStatusLabel.stringValue = "서버 상태: 오류 (Node.js 없음)"
+            statusMenuItem.title = "오류: Node.js 없음"
+            return
+        }
+
+        guard let resourceURL = Bundle.main.resourceURL else {
+            appendLog("[오류] 앱 리소스 경로를 찾을 수 없습니다.")
+            return
+        }
+
+        let serverDir = resourceURL.appendingPathComponent("server/app", isDirectory: true)
+        let serverJS = serverDir.appendingPathComponent("server.js")
+        guard FileManager.default.fileExists(atPath: serverJS.path) else {
+            appendLog("[오류] server.js 없음: \(serverJS.path)")
+            return
+        }
+
+        let dataDir = ensureDataDirectory()
+        let bundledDataLink = serverDir.appendingPathComponent("data")
+        if !FileManager.default.fileExists(atPath: bundledDataLink.path) {
+            try? FileManager.default.createSymbolicLink(at: bundledDataLink, withDestinationURL: dataDir)
+        }
+
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: nodePath)
+        proc.arguments = [serverJS.path]
+        proc.currentDirectoryURL = serverDir
+
+        var env = ProcessInfo.processInfo.environment
+        env["PORT"] = String(port)
+        if let mappingPath = resolveMappingPath(resourceURL: resourceURL, env: env) {
+            env["MAPPING"] = mappingPath
+            resolvedMappingPath = mappingPath
+            appendLog("[매핑] 사용 경로: \(mappingPath)")
+        } else {
+            appendLog("[경고] mapping.json을 찾지 못했습니다. (~/Documents/DAW Deck/out/mapping.json 확인 필요)")
+        }
+        proc.environment = env
+
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = pipe
+        outputPipe = pipe
+
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
+            guard let text = String(data: data, encoding: .utf8) else { return }
+            DispatchQueue.main.async {
+                self?.handleOutput(text)
+            }
+        }
+
+        proc.terminationHandler = { [weak self] process in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.outputPipe?.fileHandleForReading.readabilityHandler = nil
+                self.isRunning = false
+                self.appendLog("[종료] 서버 종료됨 (코드 \(process.terminationStatus))")
+                self.updateUI()
+            }
+        }
+
+        do {
+            try proc.run()
+            serverProcess = proc
+            isRunning = true
+            appendLog("[시작] \(nodePath) \(serverJS.path) (PORT=\(port))")
+            updateUI()
+        } catch {
+            appendLog("[오류] 서버 실행 실패: \(error.localizedDescription)")
+            updateUI()
+        }
+    }
+
+    private func stopServer() {
+        outputPipe?.fileHandleForReading.readabilityHandler = nil
+        outputPipe = nil
+        if let proc = serverProcess, proc.isRunning {
+            proc.terminate()
+            proc.waitUntilExit()
+        }
+        serverProcess = nil
+        isRunning = false
+    }
+
+    private func handleOutput(_ text: String) {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var serverBecameReady = false
+        for line in lines where !line.isEmpty {
+            appendLog(line)
+            if line.contains("DAW Deck 실행 중") {
+                serverBecameReady = true
+            }
+            if let range = line.range(of: #"플러그인\s*(\d+)개 로드"#, options: .regularExpression) {
+                let matched = String(line[range])
+                if let numRange = matched.range(of: #"\d+"#, options: .regularExpression),
+                   let count = Int(matched[numRange]) {
+                    loadedCommandsCount = count
+                }
+            }
+            if let range = line.range(of: #"연결 코드:\s*(\d{6})"#, options: .regularExpression) {
+                let matched = String(line[range])
+                if let codeRange = matched.range(of: #"\d{6}"#, options: .regularExpression) {
+                    pairingCode = String(matched[codeRange])
+                }
+            }
+            if let urlRange = line.range(of: #"http://[^\s]+"#, options: .regularExpression) {
+                let url = String(line[urlRange])
+                if !addresses.contains(url) {
+                    addresses.append(url)
+                }
+            }
+            if line.contains("(1002)") {
+                appendLog("[권한 안내] 키 전송 권한(1002)이 거부되었습니다. 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 DAW Deck을 허용하세요. (앱을 다시 빌드했다면 기존 항목을 삭제 후 재추가)")
+            } else if line.contains("-1743") {
+                appendLog("[권한 안내] 자동화 권한(-1743)이 거부되었습니다. 시스템 설정 > 개인정보 보호 및 보안 > 자동화에서 DAW Deck → System Events를 허용하세요.")
+            }
+        }
+        updateUI()
+        if serverBecameReady {
+            if !hasOpenedDeckOnLaunch || deckWindow.isVisible {
+                hasOpenedDeckOnLaunch = true
+                loadDeckURL()
+            }
+        }
+    }
+
+    private func appendLog(_ line: String) {
+        logLines.append(line)
+        if logLines.count > maxLogLines {
+            logLines.removeFirst(logLines.count - maxLogLines)
+        }
+        winLogView.string = logLines.joined(separator: "\n")
+        winLogView.scrollToEndOfDocument(nil)
+    }
+
+    private func updateUI() {
+        let countSuffix = loadedCommandsCount.map { " · 명령 \($0)개" } ?? ""
+        statusMenuItem.title = isRunning ? "DAW Deck: 실행 중 (:\(port)\(countSuffix))" : "DAW Deck: 중지됨"
+        codeMenuItem.title = "연결 코드: \(pairingCode) (클릭하여 복사)"
+        winStatusLabel.stringValue = isRunning ? "서버 상태: 실행 중 (포트 \(port)\(countSuffix))" : "서버 상태: 중지됨"
+        winCodeLabel.stringValue = "연결 코드: \(pairingCode)"
+
+        if let count = loadedCommandsCount, let path = resolvedMappingPath {
+            winMappingLabel.stringValue = "명령 매핑: \(count)개 로드됨 (\(path))"
+            winMappingLabel.textColor = count > 0
+                ? NSColor(srgbRed: 0x56/255.0, green: 0xd3/255.0, blue: 0x64/255.0, alpha: 1)
+                : NSColor(srgbRed: 0xf2/255.0, green: 0xa5/255.0, blue: 0x41/255.0, alpha: 1)
+        } else if let path = resolvedMappingPath {
+            winMappingLabel.stringValue = "명령 매핑: 로드 중 (\(path))"
+            winMappingLabel.textColor = NSColor(white: 0.78, alpha: 1)
+        } else {
+            winMappingLabel.stringValue = "명령 매핑: mapping.json 없음 (명령 실행 칸이 비어 있게 됩니다)"
+            winMappingLabel.textColor = NSColor(srgbRed: 0xf8/255.0, green: 0x51/255.0, blue: 0x49/255.0, alpha: 1)
+        }
+
+        let sub = NSMenu()
+        if addresses.isEmpty {
+            addressesMenuItem.title = "접속 주소 (검색 중...)"
+            winAddressesLabel.stringValue = "접속 주소: 확인 중..."
+        } else {
+            addressesMenuItem.title = "폰/아이패드 접속 주소 (\(addresses.count))"
+            winAddressesLabel.stringValue = "폰/아이패드 접속 주소:\n" + addresses.joined(separator: "\n")
+            for addr in addresses {
+                let item = NSMenuItem(title: "\(addr) (복사)", action: #selector(copyAddress(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = addr
+                sub.addItem(item)
+            }
+        }
+        addressesMenuItem.submenu = sub
+        refreshPermissionStatus()
+    }
+
+    @objc private func copyPairingCode() {
+        guard pairingCode.count == 6, Int(pairingCode) != nil else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(pairingCode, forType: .string)
+    }
+
+    @objc private func copyFirstAddress() {
+        guard let first = addresses.first else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(first, forType: .string)
+    }
+
+    @objc private func copyAddress(_ sender: NSMenuItem) {
+        guard let addr = sender.representedObject as? String else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(addr, forType: .string)
+    }
+
+    @objc private func reissueCode() {
+        startServer()
+    }
+
+    @objc private func openInBrowser() {
+        if let url = URL(string: "http://localhost:\(port)/") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func openAccessibilitySettings() {
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(opts)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+        refreshPermissionStatus()
+    }
+
+    @objc private func requestAutomationPermission() {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let status = self.automationPermissionStatus(askUser: true)
+            DispatchQueue.main.async {
+                if status != noErr {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                self.refreshPermissionStatus()
+            }
+        }
+    }
+
+    @objc private func restartServer() {
+        startServer()
+    }
+
+    @objc private func quitApp() {
+        NSApp.terminate(nil)
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
