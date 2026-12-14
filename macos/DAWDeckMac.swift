@@ -1,9 +1,11 @@
 import Cocoa
 import ApplicationServices
+import ServiceManagement
 import WebKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var statusItem: NSStatusItem!
+    private let loginItem = SMAppService.mainApp
     private var serverProcess: Process?
     private var outputPipe: Pipe?
     private var pendingDownloads: [ObjectIdentifier: (tempURL: URL, suggestedFilename: String)] = [:]
@@ -15,7 +17,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var isRunning: Bool = false
     private var loadedCommandsCount: Int? = nil
     private var resolvedMappingPath: String? = nil
-    private var hasOpenedDeckOnLaunch: Bool = false
     private var autoPairAttemptedForCode: String? = nil
     private let port: Int = 8420
 
@@ -25,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var addressesMenuItem: NSMenuItem!
     private var axMenuItem: NSMenuItem!
     private var autoMenuItem: NSMenuItem!
+    private var loginMenuItem: NSMenuItem!
 
     // Server management window UI
     private var mainWindow: NSWindow!
@@ -34,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var winAddressesLabel: NSTextField!
     private var winAxButton: NSButton!
     private var winAutoButton: NSButton!
+    private var winLoginButton: NSButton!
+    private var winLoginSettingsButton: NSButton!
     private var winLogView: NSTextView!
 
     // Embedded local client window UI
@@ -43,17 +47,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var isDeckFloating: Bool = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // AppKit is handling the launch Apple event while this delegate method runs.
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let launchedAtLogin = event?.eventClass == kCoreEventClass
+            && event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+
         setupAppMenu()
         setupMainWindow()
-        setupDeckWindow()
         setupStatusItem()
+        refreshLoginItemStatus()
         cleanupOrphanedServerIfNeeded()
         startServer()
-        showDeckWindow()
+        if !launchedAtLogin {
+            showDeckWindow()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         refreshPermissionStatus()
+        refreshLoginItemStatus()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -182,6 +195,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         btnRow2.addArrangedSubview(winAxButton)
         btnRow2.addArrangedSubview(winAutoButton)
 
+        let loginRow = NSStackView()
+        loginRow.orientation = .horizontal
+        loginRow.spacing = 8
+        winLoginButton = NSButton(checkboxWithTitle: "로그인 시 자동 시작", target: self, action: #selector(toggleLoginItem))
+        winLoginButton.contentTintColor = .white
+        winLoginSettingsButton = NSButton(title: "로그인 항목 설정 열기", target: self, action: #selector(openLoginItemSettings))
+        winLoginSettingsButton.bezelStyle = .rounded
+        loginRow.addArrangedSubview(winLoginButton)
+        loginRow.addArrangedSubview(winLoginSettingsButton)
+
         let logHeader = NSTextField(labelWithString: "서버 로그")
         logHeader.font = .systemFont(ofSize: 12, weight: .medium)
         logHeader.textColor = NSColor(white: 0.65, alpha: 1)
@@ -206,6 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         contentStack.addArrangedSubview(winAddressesLabel)
         contentStack.addArrangedSubview(btnRow1)
         contentStack.addArrangedSubview(btnRow2)
+        contentStack.addArrangedSubview(loginRow)
         contentStack.addArrangedSubview(logHeader)
         contentStack.addArrangedSubview(scroll)
 
@@ -306,12 +330,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     @objc private func showMainWindow() {
+        refreshLoginItemStatus()
         mainWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         refreshPermissionStatus()
     }
 
     @objc private func showDeckWindow() {
+        if deckWindow == nil {
+            setupDeckWindow()
+        }
         deckWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         if deckWebView.url == nil && isRunning {
@@ -555,6 +583,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         autoMenuItem.target = self
         menu.addItem(autoMenuItem)
 
+        loginMenuItem = NSMenuItem(title: "로그인 시 자동 시작", action: #selector(toggleLoginItem), keyEquivalent: "")
+        loginMenuItem.target = self
+        menu.addItem(loginMenuItem)
+
         let restartItem = NSMenuItem(title: "서버 재시작", action: #selector(restartServer), keyEquivalent: "")
         restartItem.target = self
         menu.addItem(restartItem)
@@ -565,7 +597,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         quitItem.target = self
         menu.addItem(quitItem)
 
+        menu.delegate = self
         statusItem.menu = menu
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        refreshLoginItemStatus()
+    }
+
+    private func refreshLoginItemStatus() {
+        let status = loginItem.status
+        let state: NSControl.StateValue = status == .enabled ? .on : .off
+        let statusText: String
+        switch status {
+        case .enabled:
+            statusText = "켜짐"
+        case .notRegistered, .notFound:
+            statusText = "꺼짐"
+        case .requiresApproval:
+            statusText = "시스템 설정 > 로그인 항목에서 승인 필요"
+        @unknown default:
+            statusText = "상태 확인 필요"
+        }
+
+        loginMenuItem.title = status == .enabled || status == .notRegistered || status == .notFound
+            ? "로그인 시 자동 시작"
+            : "로그인 시 자동 시작 (\(statusText))"
+        loginMenuItem.state = state
+        winLoginButton.title = "로그인 시 자동 시작: \(statusText)"
+        winLoginButton.state = state
+        winLoginSettingsButton.isHidden = status != .requiresApproval
+    }
+
+    @objc private func toggleLoginItem() {
+        defer { refreshLoginItemStatus() }
+        do {
+            if loginItem.status == .enabled {
+                try loginItem.unregister()
+            } else {
+                try loginItem.register()
+            }
+        } catch {
+            appendLog("[오류] 로그인 시 자동 시작 변경 실패: \(error.localizedDescription)")
+        }
+    }
+
+    @objc private func openLoginItemSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 
     private func cleanupOrphanedServerIfNeeded() {
@@ -648,6 +726,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return dataDir
     }
 
+    private func serverEnvironment(nodePath: String, dataDir: URL) -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let inheritedPath = env["PATH"]?.split(separator: ":") ?? []
+        let systemPath = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+        let pathEntries = [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            home.appendingPathComponent(".local/bin").path,
+            home.appendingPathComponent("config/bin").path,
+            URL(fileURLWithPath: nodePath).deletingLastPathComponent().path,
+        ] + (inheritedPath.isEmpty ? systemPath : inheritedPath.map(String.init))
+        var seen = Set<String>()
+        env["PATH"] = pathEntries.filter { seen.insert($0).inserted }.joined(separator: ":")
+
+        let settingsURL = dataDir.appendingPathComponent("env.json")
+        do {
+            let data = try Data(contentsOf: settingsURL)
+            if let settings = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let allowedKeys = [
+                    "DAW_BUNDLE_ID", "SDS_VSCODE_BUNDLE_ID", "SDS_CONFIG_DIR", "SDS_BASH",
+                    "SDS_CODEX_BIN", "SDS_CLAUDE_BIN", "SDS_GEMINI_BIN",
+                    "SDS_PR_REVIEW_AUTO_PUSH", "SDS_AI_TIMEOUT_MS",
+                ]
+                for key in allowedKeys {
+                    guard let value = settings[key] else { continue }
+                    guard let string = value as? String, !string.utf8.contains(0) else {
+                        appendLog("[경고] env.json의 \(key) 값을 환경변수로 전달할 수 없습니다. 기본 설정을 사용합니다.")
+                        continue
+                    }
+                    env[key] = string
+                }
+            } else {
+                appendLog("[경고] env.json은 JSON 객체여야 합니다. 기본 설정을 사용합니다.")
+            }
+        } catch where (error as? CocoaError)?.code == .fileReadNoSuchFile {
+            // The optional file is normally absent.
+        } catch {
+            appendLog("[경고] env.json을 읽을 수 없습니다. 기본 설정을 사용합니다. (\((error as NSError).code))")
+        }
+
+        env["PORT"] = String(port)
+        env["SDS_DATA_DIR"] = dataDir.path
+        return env
+    }
+
     private func startServer() {
         stopServer()
         addresses = []
@@ -689,9 +813,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         proc.arguments = [serverJS.path]
         proc.currentDirectoryURL = serverDir
 
-        var env = ProcessInfo.processInfo.environment
-        env["PORT"] = String(port)
-        env["SDS_DATA_DIR"] = dataDir.path
+        var env = serverEnvironment(nodePath: nodePath, dataDir: dataDir)
         if let mappingPath = resolveMappingPath(resourceURL: resourceURL, env: env) {
             env["MAPPING"] = mappingPath
             resolvedMappingPath = mappingPath
@@ -794,11 +916,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             }
         }
         updateUI()
-        if serverBecameReady {
-            if !hasOpenedDeckOnLaunch || deckWindow.isVisible {
-                hasOpenedDeckOnLaunch = true
-                loadDeckURL()
-            }
+        if serverBecameReady, deckWindow?.isVisible == true {
+            loadDeckURL()
         }
     }
 
