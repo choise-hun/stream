@@ -15,8 +15,10 @@ mkdir -p "$APP_BUNDLE/Contents/Resources/server/app"
 
 echo "==> Swift 앱 컴파일..."
 swiftc -O \
+  -target "$(uname -m)-apple-macos13.0" \
   -framework Cocoa \
   -framework ApplicationServices \
+  -framework ServiceManagement \
   -framework WebKit \
   "$MACOS_DIR/DAWDeckMac.swift" \
   -o "$APP_BUNDLE/Contents/MacOS/DAW Deck"
