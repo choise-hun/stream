@@ -14,6 +14,9 @@ const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const URL_LIMIT = 2048;
 const LEGACY_URL_LIMIT = URL_LIMIT * 10; // 직렬화 전 길이만 검사한 파일의 UTF-8 퍼센트 인코딩을 수용한다.
 const PRESET_ID = "studio-one-default";
+const PRESET_ORDER = new Map(
+  ["studio-one-by-vendor", "studio-one-by-category", PRESET_ID, "vscode-dev"].map((id, i) => [id, i]),
+);
 
 const bad = (m) => new ApiError(400, "INVALID_REQUEST", m);
 const badAction = (m) => new ApiError(400, "INVALID_ACTION", m);
@@ -338,7 +341,10 @@ function createProfileStore({ dataDir, presetsDir, adapters, uuid = crypto.rando
 
   return {
     presets() {
-      return [...loadPresets().values()].map((f) => ({ id: f.presetId, name: f.profile.name, adapter: f.profile.adapter }));
+      const rank = (id) => PRESET_ORDER.get(id) ?? PRESET_ORDER.size;
+      return [...loadPresets().values()]
+        .map((f) => ({ id: f.presetId, name: f.profile.name, adapter: f.profile.adapter }))
+        .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     },
     list: () => list().map(summary),
     get: read,
