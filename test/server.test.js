@@ -771,6 +771,8 @@ test('C2a 프로파일 경로는 연결 전에 401이고 연결 뒤에 목록·�
   assert.equal(profiles.status, 200);
   assert.deepEqual(profiles.json.profiles.map((p) => [p.name, p.adapter]), [['Studio One', 'studio-one']]);
   assert.deepEqual((await api('GET', '/presets')).json.presets, [
+    { id: 'studio-one-by-vendor', name: 'Studio One — 제조사별', adapter: 'studio-one' },
+    { id: 'studio-one-by-category', name: 'Studio One — 분류별', adapter: 'studio-one' },
     { id: 'studio-one-default', name: 'Studio One', adapter: 'studio-one' }, { id: 'vscode-dev', name: 'VS Code', adapter: 'vscode' },
   ]);
   const cmds = await api('GET', '/commands?adapter=studio-one');
