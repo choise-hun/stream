@@ -780,8 +780,13 @@ test('C2a 프로파일 경로는 연결 전에 401이고 연결 뒤에 목록·�
   assert.equal(cmds.headers['cache-control'], 'no-store');
   assert.ok(!cmds.text.includes('F19'), '키는 API로 나가지 않는다');
   for (const q of ['', '?adapter=', '?adapter=nope']) assert.equal((await api('GET', `/commands${q}`)).json.code, 'INVALID_REQUEST', q);
-  assert.deepEqual((await api('GET', '/commands?adapter=vscode')).json.commands.map((c) => [c.cid, c.available, c.needsConfirm, c.needsRepo]),
-    [['vscode.sync-remote', false, false, true], ['vscode.save-config', false, true, false]]);
+  const vsCommands = await api('GET', '/commands?adapter=vscode');
+  assert.deepEqual(vsCommands.json.commands.filter((c) => !c.cid.startsWith('vscode.key.')).map((c) => [c.cid, c.available, c.needsConfirm, c.needsRepo]),
+    [
+      ['vscode.sync-remote', false, false, true], ['vscode.save-config', false, true, false],
+      ...['codex', 'claude', 'gemini'].map((ai) => ['vscode.review-pr.' + ai, false, false, true]),
+    ]);
+  assert.ok(!vsCommands.text.includes('Command+'), 'VS Code 키도 API로 나가지 않는다');
 });
 
 test('C2a 프로파일을 만들고 배치를 저장해 누르면 키가 한 번 나가고 배치 파일에는 키가 없다', async (t) => {
@@ -1103,6 +1108,10 @@ test('C2b VS Code 프로파일 만들기와 최신화 누르기: 202 runId → �
   const gitExecFile = (file, args, options, cb) => {
     gitCalls.push({ file, args, cwd: options.cwd });
     if (args[0] === 'rev-list') return cb(configError, '0\n', '');
+    if (args[0] === 'symbolic-ref') return cb(null, 'main\n', '');
+    if (args.includes('--absolute-git-dir')) return cb(null, path.join(options.cwd, '.git'), '');
+    if (args.includes('main@{upstream}')) return cb(null, 'refs/remotes/origin/main\n', '');
+    if (args[0] === 'rev-parse') return cb(null, 'a'.repeat(40), '');
     cb(null, '', '');
   };
   const ctx = await boot(t, { gitExecFile, configDir, bashPath });
@@ -1115,7 +1124,9 @@ test('C2b VS Code 프로파일 만들기와 최신화 누르기: 202 runId → �
   assert.equal(made.status, 201);
   const p = made.json.profile;
   assert.equal(p.adapter, 'vscode');
-  assert.deepEqual(p.layouts.phone.pages[0].slots.map((b) => b.action.cid), ['vscode.sync-remote', 'vscode.save-config']);
+  assert.deepEqual(p.layouts.phone.pages[0].slots.map((b) => b.action.cid), [
+    'vscode.sync-remote', 'vscode.save-config', 'vscode.review-pr.codex', 'vscode.review-pr.claude', 'vscode.review-pr.gemini',
+  ]);
   const press = (buttonId, revision, n) => api('POST', '/press', { profileId: p.id, device: 'phone', buttonId, revision, requestId: reqUuid(n) });
 
   // 저장소를 고르지 않은 최신화 버튼
@@ -1130,7 +1141,9 @@ test('C2b VS Code 프로파일 만들기와 최신화 누르기: 202 runId → �
   assert.equal(started.status, 202);
   const run = await waitRun(api, started.json.runId);
   assert.deepEqual([run.status, run.step], ['succeeded', 4], run.message);
-  assert.deepEqual(gitCalls.map((c) => c.args[0]).slice(0, 4), ['symbolic-ref', 'rev-parse', 'fetch', 'merge']);
+  assert.deepEqual(gitCalls.filter((c) => ['fetch', 'merge-base', 'merge', 'pull'].includes(c.args[0])).map((c) => c.args[0]),
+    ['fetch', 'merge-base', 'merge', 'pull']);
+  assert.ok(gitCalls.every((c) => c.file !== 'gh'), 'main에서는 GitHub 조회를 하지 않는다');
   assert.equal(gitCalls[0].cwd, repoDir);
 
   // config 저장: 가짜 git은 변경도 push할 커밋도 없다고 답하므로 "저장할 변경 없음" 실행 기록이 202로 온다
@@ -1156,4 +1169,68 @@ test('C2b VS Code 프로파일 만들기와 최신화 누르기: 202 runId → �
   const noUpstream = await press('b2', saved.json.revision, 6);
   assert.deepEqual([noUpstream.status, noUpstream.json.code], [409, 'COMMAND_UNAVAILABLE']);
   assert.match(noUpstream.json.error, /추적 브랜치/);
+});
+
+test('E2-T4 VS Code 프리셋 단축키 12종은 전용 번들과 고정 키 조합으로 전달된다', async (t) => {
+  const calls = [];
+  const ctx = await boot(t, {
+    platform: 'darwin', dryRun: false,
+    execFile(file, args, options, cb) {
+      calls.push({ file, args, options });
+      cb(null, '', '');
+    },
+  });
+  const { cookie } = await pairDevice(ctx);
+  const api = V1(ctx, cookie);
+  const made = await api('POST', '/profiles', { presetId: 'vscode-dev', name: 'VS 단축키' });
+  assert.equal(made.status, 201, made.text);
+  const commands = (await api('GET', '/commands?adapter=vscode')).json.commands;
+  const expected = [
+    ['command-palette', 35, 'shift', 'command'], ['quick-open', 35, 'command'],
+    ['find-in-files', 3, 'shift', 'command'], ['toggle-sidebar', 11, 'command'], ['go-to-definition', 111],
+    ['toggle-terminal', 50, 'control'], ['new-terminal', 50, 'shift', 'control'], ['save', 1, 'command'],
+    ['toggle-comment', 44, 'command'], ['format-doc', 3, 'shift', 'option'],
+    ['quick-fix', 47, 'command'], ['close-editor', 13, 'command'],
+  ];
+  assert.deepEqual(commands.filter((c) => c.cid.startsWith('vscode.key.')).map((c) => [c.cid, c.available, c.needsConfirm, c.needsRepo]),
+    expected.map(([key]) => ['vscode.key.' + key, true, false, false]));
+  const p = made.json.profile;
+  for (const device of ['phone', 'tablet', 'desktop']) {
+    const page = p.layouts[device].pages[1];
+    assert.equal(page.name, '단축키');
+    assert.deepEqual(page.slots.map((s) => s.action.cid), expected.map(([key]) => 'vscode.key.' + key));
+  }
+  for (const [i, [, code, ...mods]] of expected.entries()) {
+    const { id: buttonId } = p.layouts.phone.pages[1].slots[i];
+    const r = await api('POST', '/press', { profileId: p.id, device: 'phone', buttonId, revision: 1, requestId: reqUuid(i + 1) });
+    assert.equal(r.status, 200, r.text);
+    const call = calls[i];
+    assert.equal(call.file, 'osascript');
+    assert.ok(call.args.some((arg) => arg.includes('"com.microsoft.VSCode"')));
+    const using = mods.length ? ', { using: ' + JSON.stringify(mods.map((mod) => mod + ' down')) + ' }' : '';
+    assert.equal(call.args.at(-1), 'se.keyCode(' + code + using + ');');
+  }
+  assert.equal(calls.length, expected.length);
+});
+
+test('E2-T4 VS Code 전면 전환 실패는 대상 이름을 구분하고 실행을 재시도하지 않는다', async (t) => {
+  let calls = 0;
+  const ctx = await boot(t, {
+    platform: 'darwin', dryRun: false,
+    execFile(_file, _args, _options, cb) {
+      calls++;
+      cb(new Error('osascript failed'), '', 'Error: TARGET_NOT_FOREGROUND');
+    },
+  });
+  const { cookie } = await pairDevice(ctx);
+  const api = V1(ctx, cookie);
+  const made = await api('POST', '/profiles', { presetId: 'vscode-dev', name: 'VS 오류' });
+  const p = made.json.profile;
+  const r = await api('POST', '/press', {
+    profileId: p.id, device: 'phone', buttonId: p.layouts.phone.pages[1].slots[0].id, revision: 1, requestId: reqUuid(1),
+  });
+  assert.equal(r.status, 502, r.text);
+  assert.equal(r.json.code, 'TARGET_NOT_FOREGROUND');
+  assert.match(r.json.error, /대상 앱\(VS Code\)/);
+  assert.equal(calls, 1);
 });

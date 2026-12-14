@@ -59,7 +59,9 @@ Mac에 로그인할 때 앱이 자동으로 실행되면 서버가 시작되고 
 
 `env.json`은 문자열 값을 가진 JSON 객체입니다. 현재 서버는 `DAW_BUNDLE_ID`, `SDS_CONFIG_DIR`, `SDS_BASH`를 사용합니다. 예를 들어 config 저장소가 다른 위치에 있으면 `{"SDS_CONFIG_DIR":"/Users/you/work/config"}`로 설정할 수 있습니다. 잘못된 JSON은 서버 관리 로그에 경고를 남기고 기존 환경으로 기동합니다.
 
-VS Code PR 리뷰 명령은 V1-E2c에서 추가할 예정입니다. 해당 단계가 머지되면 아래 명령으로 리뷰 스킬을 설치할 수 있습니다. 앱은 그 단계에서 사용하는 `SDS_VSCODE_BUNDLE_ID`, `SDS_CODEX_BIN`, `SDS_CLAUDE_BIN`, `SDS_GEMINI_BIN`, `SDS_PR_REVIEW_AUTO_PUSH`, `SDS_AI_TIMEOUT_MS`도 전달합니다.
+VS Code 프리셋의 `Git & AI` 페이지에서 편집 모드로 저장소를 지정한 뒤 최신화와 PR 리뷰 버튼을 사용할 수 있습니다. 최신화는 작업 상태와 열린 PR을 확인하고 안전할 때만 `main`을 fast-forward합니다. `단축키` 페이지는 이동·편집·터미널 키를 실행합니다.
+
+PR 리뷰는 선택한 CLI와 아래 설치 명령이 필요합니다. 검증된 후속 커밋은 권한이 있을 때 기본으로 기존 PR 브랜치에 push합니다. `env.json`에 `"SDS_PR_REVIEW_AUTO_PUSH": "0"`을 넣으면 로컬 커밋에서 멈춥니다. 앱은 `SDS_VSCODE_BUNDLE_ID`, `SDS_CODEX_BIN`, `SDS_CLAUDE_BIN`, `SDS_GEMINI_BIN`, `SDS_PR_REVIEW_AUTO_PUSH`, `SDS_AI_TIMEOUT_MS`를 전달합니다.
 
 ```bash
 bash scripts/install-pr-review-skill.sh

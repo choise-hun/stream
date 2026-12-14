@@ -6,6 +6,10 @@ const { ApiError, abortError } = require("./http-guard");
 const KEY_CODES = {
   F1: 122, F2: 120, F3: 99, F4: 118, F5: 96, F6: 97, F7: 98, F8: 100, F9: 101, F10: 109,
   F11: 103, F12: 111, F13: 105, F14: 107, F15: 113, F16: 106, F17: 64, F18: 79, F19: 80, F20: 90,
+  A: 0, S: 1, D: 2, F: 3, H: 4, G: 5, Z: 6, X: 7, C: 8, V: 9, B: 11, Q: 12, W: 13, E: 14,
+  R: 15, Y: 16, T: 17, O: 31, U: 32, I: 34, P: 35, L: 37, J: 38, K: 40, N: 45, M: 46,
+  Backquote: 50, Slash: 44, Comma: 43, Period: 47, BracketLeft: 33, BracketRight: 30, Backslash: 42,
+  Minus: 27, Equal: 24, Space: 49, Return: 36, Tab: 48, Escape: 53,
 };
 const MODIFIERS = { Command: "command down", Shift: "shift down", Option: "option down", Control: "control down" };
 const own = (table, name) => Object.prototype.hasOwnProperty.call(table, name);

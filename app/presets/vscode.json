@@ -13,7 +13,7 @@
     "pages": [
      {
       "id": "p1",
-      "name": "Git",
+      "name": "Git & AI",
       "slots": [
        {
         "id": "b1",
@@ -30,6 +30,147 @@
         "action": {
          "type": "command",
          "cid": "vscode.save-config",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b3",
+        "label": "PR 리뷰 (Codex)",
+        "action": {
+         "type": "command",
+         "cid": "vscode.review-pr.codex",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b4",
+        "label": "PR 리뷰 (Claude)",
+        "action": {
+         "type": "command",
+         "cid": "vscode.review-pr.claude",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b5",
+        "label": "PR 리뷰 (Gemini)",
+        "action": {
+         "type": "command",
+         "cid": "vscode.review-pr.gemini",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "p2",
+      "name": "단축키",
+      "slots": [
+       {
+        "id": "b6",
+        "label": "명령 팔레트",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.command-palette",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b7",
+        "label": "파일 열기",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.quick-open",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b8",
+        "label": "전체 검색",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.find-in-files",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b9",
+        "label": "사이드바",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.toggle-sidebar",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b10",
+        "label": "정의 이동",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.go-to-definition",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b11",
+        "label": "터미널",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.toggle-terminal",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b12",
+        "label": "새 터미널",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.new-terminal",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b13",
+        "label": "저장",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.save",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b14",
+        "label": "주석 전환",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.toggle-comment",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b15",
+        "label": "문서 정리",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.format-doc",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b16",
+        "label": "빠른 수정",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.quick-fix",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b17",
+        "label": "탭 닫기",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.close-editor",
          "repoId": null
         }
        }
@@ -44,7 +185,7 @@
     "pages": [
      {
       "id": "p1",
-      "name": "Git",
+      "name": "Git & AI",
       "slots": [
        {
         "id": "b1",
@@ -61,6 +202,147 @@
         "action": {
          "type": "command",
          "cid": "vscode.save-config",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b3",
+        "label": "PR 리뷰 (Codex)",
+        "action": {
+         "type": "command",
+         "cid": "vscode.review-pr.codex",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b4",
+        "label": "PR 리뷰 (Claude)",
+        "action": {
+         "type": "command",
+         "cid": "vscode.review-pr.claude",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b5",
+        "label": "PR 리뷰 (Gemini)",
+        "action": {
+         "type": "command",
+         "cid": "vscode.review-pr.gemini",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "p2",
+      "name": "단축키",
+      "slots": [
+       {
+        "id": "b6",
+        "label": "명령 팔레트",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.command-palette",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b7",
+        "label": "파일 열기",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.quick-open",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b8",
+        "label": "전체 검색",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.find-in-files",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b9",
+        "label": "사이드바",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.toggle-sidebar",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b10",
+        "label": "정의 이동",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.go-to-definition",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b11",
+        "label": "터미널",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.toggle-terminal",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b12",
+        "label": "새 터미널",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.new-terminal",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b13",
+        "label": "저장",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.save",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b14",
+        "label": "주석 전환",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.toggle-comment",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b15",
+        "label": "문서 정리",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.format-doc",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b16",
+        "label": "빠른 수정",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.quick-fix",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b17",
+        "label": "탭 닫기",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.close-editor",
          "repoId": null
         }
        }
@@ -75,7 +357,7 @@
     "pages": [
      {
       "id": "p1",
-      "name": "Git",
+      "name": "Git & AI",
       "slots": [
        {
         "id": "b1",
@@ -92,6 +374,147 @@
         "action": {
          "type": "command",
          "cid": "vscode.save-config",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b3",
+        "label": "PR 리뷰 (Codex)",
+        "action": {
+         "type": "command",
+         "cid": "vscode.review-pr.codex",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b4",
+        "label": "PR 리뷰 (Claude)",
+        "action": {
+         "type": "command",
+         "cid": "vscode.review-pr.claude",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b5",
+        "label": "PR 리뷰 (Gemini)",
+        "action": {
+         "type": "command",
+         "cid": "vscode.review-pr.gemini",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "p2",
+      "name": "단축키",
+      "slots": [
+       {
+        "id": "b6",
+        "label": "명령 팔레트",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.command-palette",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b7",
+        "label": "파일 열기",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.quick-open",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b8",
+        "label": "전체 검색",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.find-in-files",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b9",
+        "label": "사이드바",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.toggle-sidebar",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b10",
+        "label": "정의 이동",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.go-to-definition",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b11",
+        "label": "터미널",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.toggle-terminal",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b12",
+        "label": "새 터미널",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.new-terminal",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b13",
+        "label": "저장",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.save",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b14",
+        "label": "주석 전환",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.toggle-comment",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b15",
+        "label": "문서 정리",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.format-doc",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b16",
+        "label": "빠른 수정",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.quick-fix",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b17",
+        "label": "탭 닫기",
+        "action": {
+         "type": "command",
+         "cid": "vscode.key.close-editor",
          "repoId": null
         }
        }
