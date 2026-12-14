@@ -31,6 +31,9 @@ function createInjector(options = {}) {
   const readyTimeout = options.readyTimeoutMs || READY_TIMEOUT_MS;
   const helperPath = options.helperPath || path.join(__dirname, "win-input.ps1");
   const dawBundleId = options.dawBundleId;
+  const targetLabel = options.targetLabel || "DAW";
+  const macTargetError = targetLabel === "DAW" ? MSG.TARGET_NOT_FOREGROUND
+    : `대상 앱(${targetLabel})이 꺼져 있거나 앞으로 오지 않았어요. 앱을 켜고 다시 누르세요.`;
   const dawProcess = options.dawProcess ? normalizeProcessName(options.dawProcess) : null;
   if (dawBundleId !== undefined && !validBundleId(dawBundleId)) {
     throw new Error("DAW_BUNDLE_ID 형식이 올바르지 않습니다(영문·숫자·하이픈을 점으로 이은 형태, 128자 이하)");
@@ -64,7 +67,7 @@ function createInjector(options = {}) {
         if (!err) return resolve();
         const text = String(stderr || err.message || "");
         if (err.killed) return reject(fail("EXECUTION_TIMEOUT", MSG.EXECUTION_TIMEOUT));
-        if (text.includes("TARGET_NOT_FOREGROUND")) return reject(fail("TARGET_NOT_FOREGROUND", MSG.TARGET_NOT_FOREGROUND));
+        if (text.includes("TARGET_NOT_FOREGROUND")) return reject(fail("TARGET_NOT_FOREGROUND", macTargetError));
         log.error("osascript 실패:", text.trim());
         // 1002: 접근성(키스트로크 전송) 권한 없음. 그 밖의 실패는 권한 문제로 단정하지 않는다.
         if (text.includes("(1002)")) return reject(fail("INPUT_FAILED", MSG.INPUT_MAC));

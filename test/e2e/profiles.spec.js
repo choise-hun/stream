@@ -691,3 +691,51 @@ for (const { device, viewport, hasTouch, vendorParts, compFolder, slots } of STU
     });
   });
 }
+
+for (const { device, viewport, hasTouch, slots } of STUDIO_PRESET_DEVICES) {
+  test.describe(`VS Code 프리셋 / ${device}`, () => {
+    test.use({ viewport, hasTouch });
+
+    test('E2-T7 실제 서버에서 단축키 페이지의 마지막 버튼 실행', async ({ page }, testInfo) => {
+      const { createAgent } = require('../../app/server');
+      const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sds-e2c-e2e-'));
+      const pressed = [];
+      const agent = createAgent({
+        dataDir, dryRun: true, platform: 'darwin',
+        log: { log: (marker, key) => { if (marker === '[DRY_RUN]') pressed.push(key); }, error() {} },
+      });
+      await new Promise((resolve) => agent.server.listen(0, '127.0.0.1', resolve));
+      try {
+        await page.goto(`http://127.0.0.1:${agent.server.address().port}/`);
+        await page.locator('#code').fill(agent.issueStartupCode().code);
+        await page.getByRole('button', { name: '연결' }).click();
+        await page.getByRole('button', { name: /편집 모드/ }).click();
+        await openMenu(page);
+        await menuItem(page, 'profile-new').click();
+        await page.locator('[data-f="preset:vscode-dev"]').click();
+        await page.locator('[data-f="pcreate-ok"]').click();
+        await expect(triggerName(page)).toHaveText('VS Code');
+        await page.getByRole('button', { name: /사용 모드/ }).click();
+        await expect(page.locator('.keys [data-act="key"] strong')).toHaveText([
+          '최신화', 'config 저장', 'PR 리뷰 (Codex)', 'PR 리뷰 (Claude)', 'PR 리뷰 (Gemini)',
+        ]);
+        await page.getByRole('button', { name: '단축키', exact: true }).click();
+
+        await expect(page.locator('.keys .key')).toHaveCount(slots);
+        const keys = page.locator('.keys [data-act="key"]');
+        await expect(keys).toHaveCount(12);
+        await expect(keys.last()).toContainText('탭 닫기');
+        await page.screenshot({ path: testInfo.outputPath('vscode-shortcuts.png') });
+        const requested = page.waitForResponse((response) => response.url().endsWith('/api/v1/press'));
+        await keys.last().click();
+        const response = await requested;
+        expect(response.ok()).toBe(true);
+        expect(response.request().postDataJSON().device).toBe(device);
+        expect(pressed).toEqual(['Command+W']);
+      } finally {
+        await new Promise((resolve) => agent.server.close(resolve));
+        fs.rmSync(dataDir, { recursive: true, force: true });
+      }
+    });
+  });
+}
