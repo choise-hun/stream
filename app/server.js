@@ -34,6 +34,7 @@ function createAgent(options = {}) {
   const publicDir = options.publicDir || path.join(root, "public");
   const dataDir = options.dataDir || path.join(root, "data");
   const mappingPath = options.mappingPath || process.env.MAPPING || path.join(root, "..", "out", "mapping.json");
+  const vscodeBundleId = options.vscodeBundleId || process.env.SDS_VSCODE_BUNDLE_ID || "com.microsoft.VSCode";
   const dawBundleId = options.dawBundleId || process.env.DAW_BUNDLE_ID || "com.fender.studioapp"; // Studio Pro 8
   const dryRun = options.dryRun !== undefined ? !!options.dryRun : !!process.env.DRY_RUN;
   const dawProcess = options.dawProcess || process.env.DAW_PROCESS || undefined; // Windows: 대상 프로세스 이름(기본값 없음)
@@ -64,11 +65,13 @@ function createAgent(options = {}) {
   const registry = createRegistry({ loadMapping });
   // 잘못된 DAW_BUNDLE_ID·DAW_PROCESS는 여기서 예외로 시작을 막는다.
   const injector = createInjector({ platform: options.platform, execFile, spawn: options.spawn, dawBundleId, dawProcess, log });
+  const vscodeInjector = createInjector({ platform, execFile, dawBundleId: vscodeBundleId, targetLabel: "VS Code", log });
   const keyQueue = createQueue({ maxWaiting: MAX_WAITING });
   const git = createGitRunner({ execFile: gitExecFile, queue: createQueue({ maxWaiting: MAX_WAITING }), now, uuid: options.uuid, log });
   const openUrl = options.openUrl || createUrlOpener({ execFile: options.openExecFile || nodeExecFile, platform });
   const pairing = createPairing({ dataDir, now, log });
   const runKey = createKeyRunner({ injector, keyQueue, dryRun, log });
+  const runShortcut = createKeyRunner({ injector: vscodeInjector, keyQueue, dryRun, log });
 
   // PC의 OS별 키 파일. 없으면 {}, 읽을 수 없으면 null(mapping.json의 mac 키만 쓴다). 파일은 고치지 않는다.
   function loadBindings() {
@@ -97,7 +100,7 @@ function createAgent(options = {}) {
 
   const adapters = createAdapters({
     studioOne: { registry, loadBindings, injector, keyQueue, platform, dryRun, log, runKey },
-    vscode: { git, loadRepos, configDir, bashPath, exists: fs.existsSync, platform, now, log },
+    vscode: { git, loadRepos, configDir, bashPath, exists: fs.existsSync, platform, dryRun, runShortcut, now, log },
   });
   const store = createProfileStore({ dataDir, presetsDir, adapters, uuid: options.uuid, log });
   const press = createPress({ store, adapters, keyQueue, openUrl, random: options.random, now });
@@ -302,7 +305,11 @@ function createAgent(options = {}) {
   }
 
   const server = http.createServer(handle);
-  server.on("close", () => injector.close());
+  server.on("close", () => {
+    injector.close();
+    vscodeInjector.close();
+    git.close();
+  });
 
   function issueStartupCode() {
     return pairing.issueCode();
