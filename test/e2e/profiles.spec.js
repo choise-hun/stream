@@ -1,4 +1,4 @@
-// 프로파일 통합 메뉴 시험 (V1-D3 명세 §9 AC2~AC12). 가짜 API는 support/deck-mock.js, AC12만 실제 서버(DRY_RUN)
+// 프로파일 통합 메뉴 시험. AC12와 E2-T7은 실제 로컬 서버(DRY_RUN)를 사용한다.
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -583,3 +583,111 @@ test('PR15 삭제 성공 뒤 대체 프로파일을 못 읽어도 다시 연결�
   await expect(triggerName(page)).toHaveText('Second');
   expect(calls(d, /^GET \/api\/v1\/profiles$/).length).toBeGreaterThan(1);
 });
+
+const STUDIO_PRESET_DEVICES = [
+  { device: 'phone', viewport: { width: 390, height: 844 }, hasTouch: true, vendorParts: 3, compFolder: 'Comp (2/2)', slots: 24 },
+  { device: 'tablet', viewport: { width: 820, height: 1180 }, hasTouch: true, vendorParts: 2, compFolder: 'Comp', slots: 32 },
+  { device: 'desktop', viewport: { width: 1440, height: 900 }, hasTouch: false, vendorParts: 2, compFolder: 'Comp', slots: 32 },
+];
+
+for (const { device, viewport, hasTouch, vendorParts, compFolder, slots } of STUDIO_PRESET_DEVICES) {
+  test.describe(`Studio One 프리셋 / ${device}`, () => {
+    test.use({ viewport, hasTouch });
+
+    test('E2-T7 실제 서버에서 생성·마지막 버튼 실행·내보내기·불러오기', async ({ page }, testInfo) => {
+      const { createAgent } = require('../../app/server');
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sds-e2b-e2e-'));
+      const mappingPath = path.join(tmp, 'mapping.json');
+      const examples = [
+        { preset: 'studio-one-by-vendor', folder: `Universal Audio (UADx) (${vendorParts}/${vendorParts})`,
+          cid: '{ABCDEF01-9182-FAEB-5541-447855334439}', name: 'UADx Waterfall Rotary Speaker', key: 'F19' },
+        { preset: 'studio-one-by-category', folder: compFolder,
+          cid: '{ABCDEF01-9182-FAEB-5541-447855334259}', name: 'UADx SSL G Bus Compressor', key: 'F20' },
+      ];
+      fs.writeFileSync(mappingPath, JSON.stringify(examples.map(({ cid, name, key }) => ({ cid, name, key }))));
+      const pressed = [];
+      const agent = createAgent({
+        dataDir: tmp, mappingPath, dryRun: true, platform: 'darwin',
+        log: { log: (marker, key) => { if (marker === '[DRY_RUN]') pressed.push(key); }, warn() {}, error() {} },
+      });
+      await new Promise((resolve) => agent.server.listen(0, '127.0.0.1', resolve));
+      try {
+        await page.goto(`http://127.0.0.1:${agent.server.address().port}/`);
+        await page.locator('#code').fill(agent.issueStartupCode().code);
+        await page.getByRole('button', { name: '연결' }).click();
+        const edit = () => page.getByRole('button', { name: /편집 모드/ }).click();
+        const use = () => page.getByRole('button', { name: /사용 모드/ }).click();
+        await edit();
+        const profileId = () => page.evaluate(() => localStorage.getItem('sds.profileId'));
+        const profileFile = async () => path.join(tmp, 'profiles', `${await profileId()}.json`);
+        const initialFile = await profileFile();
+        const initialBytes = fs.readFileSync(initialFile);
+        const keys = page.locator('.keys [data-act="key"]');
+
+        const scenarios = [{ preset: 'studio-one-default' }, ...examples];
+        for (const { preset, folder, name, key } of scenarios) {
+          await openMenu(page);
+          await menuItem(page, 'profile-new').click();
+          await expect(page.locator('.preset-item')).toContainText([
+            'Studio One — 제조사별', 'Studio One — 분류별', 'Studio One', 'VS Code',
+          ]);
+          await page.locator(`[data-f="preset:${preset}"]`).click();
+          await page.locator('[data-f="pname"]').fill(preset);
+          await page.locator('[data-f="pcreate-ok"]').click();
+          await expect(triggerName(page)).toHaveText(preset);
+          await use();
+          await expect(page.locator('.keys .key')).toHaveCount(slots);
+          if (folder) {
+            await keys.filter({ hasText: folder }).click();
+            await expect(page.locator('.folder-title')).toHaveText(folder);
+            await expect(keys.last().locator('strong')).toHaveText(name);
+            await expect(keys.first()).toContainText('연결 안 됨');
+            await page.screenshot({ path: testInfo.outputPath(`${preset}.png`) });
+            const request = page.waitForResponse((response) => response.url().endsWith('/api/v1/press'));
+            await keys.last().click();
+            const response = await request;
+            expect(response.ok()).toBe(true);
+            expect(response.request().postDataJSON().device).toBe(device);
+            expect(pressed.at(-1)).toBe(key);
+            await page.getByRole('button', { name: '페이지로 돌아가기' }).click();
+          } else {
+            await expect(keys).toHaveCount(0);
+          }
+          await edit();
+        }
+        expect(pressed).toEqual(['F19', 'F20']);
+
+        await page.locator('[data-f="menu-btn"]').click();
+        await page.getByRole('menuitem', { name: '페이지 이름 변경' }).click();
+        await page.locator('[data-f="name"]').fill('편집한 페이지');
+        await dialog(page).getByRole('button', { name: '이름 변경' }).click();
+        await expect(dialog(page)).toHaveCount(0);
+
+        await openMenu(page);
+        await menuItem(page, 'profile-io').click();
+        await page.locator('[data-f="tab-export"]').click();
+        const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-f="profile-export"]').click()]);
+        const exported = fs.readFileSync(await download.path());
+        const exportedLayout = JSON.parse(exported).profile.layouts[device];
+        expect(exportedLayout.pages[0].name).toBe('편집한 페이지');
+        expect(exportedLayout.folders).toHaveLength(device === 'phone' ? 11 : 10);
+        const source = await profileFile();
+        const sourceBytes = fs.readFileSync(source);
+        await page.locator('[data-f="tab-import"]').click();
+        await page.locator('[data-f="import-file"]').setInputFiles(asFile(exported.toString('utf8')));
+        await page.locator('[data-f="pname"]').fill('새 사본');
+        await page.locator('[data-f="pimport-ok"]').click();
+        await expect(triggerName(page)).toHaveText('새 사본');
+        const copied = await profileFile();
+        expect(copied).not.toBe(source);
+        expect(JSON.parse(fs.readFileSync(copied)).layouts[device]).toEqual({ ...exportedLayout, revision: 1 });
+        expect(fs.readFileSync(source)).toEqual(sourceBytes);
+        expect(fs.readFileSync(initialFile)).toEqual(initialBytes);
+      } finally {
+        agent.server.close();
+        agent.server.closeAllConnections();
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    });
+  });
+}

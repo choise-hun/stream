@@ -1,0 +1,3674 @@
+{
+ "format": "streamdeckstyle.profile",
+ "version": 1,
+ "presetId": "studio-one-by-category",
+ "sourceProfileId": null,
+ "profile": {
+  "name": "Studio One — 분류별",
+  "adapter": "studio-one",
+  "layouts": {
+   "phone": {
+    "cols": 4,
+    "rows": 6,
+    "pages": [
+     {
+      "id": "p1",
+      "name": "분류별",
+      "slots": [
+       {
+        "id": "b119",
+        "label": "Comp (1/2)",
+        "action": {
+         "type": "folder",
+         "folderId": "f1"
+        }
+       },
+       {
+        "id": "b120",
+        "label": "Comp (2/2)",
+        "action": {
+         "type": "folder",
+         "folderId": "f2"
+        }
+       },
+       {
+        "id": "b121",
+        "label": "EQ",
+        "action": {
+         "type": "folder",
+         "folderId": "f3"
+        }
+       },
+       {
+        "id": "b122",
+        "label": "Preamp & Strip",
+        "action": {
+         "type": "folder",
+         "folderId": "f4"
+        }
+       },
+       {
+        "id": "b123",
+        "label": "Reverb",
+        "action": {
+         "type": "folder",
+         "folderId": "f5"
+        }
+       },
+       {
+        "id": "b124",
+        "label": "Delay",
+        "action": {
+         "type": "folder",
+         "folderId": "f6"
+        }
+       },
+       {
+        "id": "b125",
+        "label": "Modulation",
+        "action": {
+         "type": "folder",
+         "folderId": "f7"
+        }
+       },
+       {
+        "id": "b126",
+        "label": "Saturation & Tape",
+        "action": {
+         "type": "folder",
+         "folderId": "f8"
+        }
+       },
+       {
+        "id": "b127",
+        "label": "Filter",
+        "action": {
+         "type": "folder",
+         "folderId": "f9"
+        }
+       },
+       {
+        "id": "b128",
+        "label": "Creative & Vocal",
+        "action": {
+         "type": "folder",
+         "folderId": "f10"
+        }
+       },
+       {
+        "id": "b129",
+        "label": "Utility & Mic",
+        "action": {
+         "type": "folder",
+         "folderId": "f11"
+        }
+       }
+      ]
+     }
+    ],
+    "folders": [
+     {
+      "id": "f1",
+      "name": "Comp (1/2)",
+      "slots": [
+       {
+        "id": "b1",
+        "label": "Bus FORCE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4275-467350726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b2",
+        "label": "Bus PEAK",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4253-504B50726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b3",
+        "label": "Comp DIODE-609",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-436F-446950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b4",
+        "label": "Comp TUBE-STA",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5453-544150726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b5",
+        "label": "Devil-Loc",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7944564C20}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b6",
+        "label": "Devil-Loc Deluxe",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F79444C4420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b7",
+        "label": "Pro-C 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646433270}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b8",
+        "label": "Pro-DS",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646505372}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b9",
+        "label": "Pro-G",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646504772}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b10",
+        "label": "Pro-L 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-6246464C3270}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b11",
+        "label": "Pro-MB",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646504D62}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b12",
+        "label": "UADx 1176 FET Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334459}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b13",
+        "label": "UADx 1176 Rev A Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333956}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b14",
+        "label": "UADx 1176AE Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533395A}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b15",
+        "label": "UADx 1176LN Rev E Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333958}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b16",
+        "label": "UADx 175-B Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533434B}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b17",
+        "label": "UADx 176 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533434D}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b18",
+        "label": "UADx API 2500 Bus Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334255}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b19",
+        "label": "UADx Capitol Mastering Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334441}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b20",
+        "label": "UADx dbx 160 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333733}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b21",
+        "label": "UADx Empirical Labs Distressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334334}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b22",
+        "label": "UADx Fairchild 660 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334158}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b23",
+        "label": "UADx Fairchild 670 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334156}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b24",
+        "label": "UADx LA-2 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334135}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f2",
+      "name": "Comp (2/2)",
+      "slots": [
+       {
+        "id": "b25",
+        "label": "UADx LA-2A Gray Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334137}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b26",
+        "label": "UADx LA-2A Silver Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334139}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b27",
+        "label": "UADx LA-2A Tube Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533444A}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b28",
+        "label": "UADx LA-3A Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333635}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b29",
+        "label": "UADx SSL G Bus Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334259}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f3",
+      "name": "EQ",
+      "slots": [
+       {
+        "id": "b30",
+        "label": "Pro-Q 4",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646513470}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b31",
+        "label": "Sie-Q",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7953455120}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b32",
+        "label": "UADx Hitsville EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334433}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b33",
+        "label": "UADx Hitsville EQ Mastering",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334435}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b34",
+        "label": "UADx Little Labs VOG",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333950}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b35",
+        "label": "UADx Manley Massive Passive EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333931}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b36",
+        "label": "UADx Manley Massive Passive MST",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333933}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b37",
+        "label": "UADx Pultec EQP-1A EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533414E}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b38",
+        "label": "UADx Pultec HLF-3C EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334150}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b39",
+        "label": "UADx Pultec MEQ-5 EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334152}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f4",
+      "name": "Preamp & Strip",
+      "slots": [
+       {
+        "id": "b40",
+        "label": "Little Radiator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C524420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b41",
+        "label": "Pre 1973",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5052-373350726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b42",
+        "label": "Pre TridA",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5452-415250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b43",
+        "label": "Radiator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7952414420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b44",
+        "label": "UADx API Vision Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334359}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b45",
+        "label": "UADx Avalon VT-737 Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533434F}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b46",
+        "label": "UADx Century Tube Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334343}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b47",
+        "label": "UADx Helios Type 69 Preamp and EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334336}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b48",
+        "label": "UADx Manley Tube Preamp",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334431}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b49",
+        "label": "UADx SSL E Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334257}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f5",
+      "name": "Reverb",
+      "slots": [
+       {
+        "id": "b50",
+        "label": "Little Plate",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C504C38}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b51",
+        "label": "Pro-R 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646523270}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b52",
+        "label": "Rev INTENSITY",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-416C-675650726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b53",
+        "label": "Rev LX-24",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-524C-657850726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b54",
+        "label": "Rev PLATE-140",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5265-506C50726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b55",
+        "label": "Rev SPRING-636",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5265-477250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b56",
+        "label": "SpaceBlender",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F795370426C}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b57",
+        "label": "SuperPlate",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7953504C38}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b58",
+        "label": "UADx Capitol Chambers",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334349}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b59",
+        "label": "UADx Hitsville Reverb Chambers",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334437}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b60",
+        "label": "UADx Lexicon 224 Digital Reverb",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533394E}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b61",
+        "label": "UADx Pure Plate Reverb",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334332}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b62",
+        "label": "UADx Sound City Studios",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334446}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f6",
+      "name": "Delay",
+      "slots": [
+       {
+        "id": "b63",
+        "label": "Crystallizer",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7943522020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b64",
+        "label": "Delay BRIGADE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D65-427250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b65",
+        "label": "Delay ETERNITY",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4574-657250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b66",
+        "label": "Delay TAPE-201",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5461-323050726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b67",
+        "label": "EchoBoy",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7945422020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b68",
+        "label": "EchoBoy Jr",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7945434220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b69",
+        "label": "Little PrimalTap",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C505420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b70",
+        "label": "PrimalTap",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7950542020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b71",
+        "label": "Timeless 3",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646335473}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b72",
+        "label": "UADx Galaxy Tape Echo",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533424B}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f7",
+      "name": "Modulation",
+      "slots": [
+       {
+        "id": "b73",
+        "label": "Chorus DIMENSION-D",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4469-6D4450726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b74",
+        "label": "Chorus JUN-6",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-434A-553650726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b75",
+        "label": "Flanger BL-20",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-424C-323050726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b76",
+        "label": "PanMan",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F79504D4E20}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b77",
+        "label": "PhaseMistress",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F79504D2020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b78",
+        "label": "Phaser BI-TRON",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4269-547250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b79",
+        "label": "Rotary CLS-222",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-636C-733250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b80",
+        "label": "Tremolator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7954524D20}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b81",
+        "label": "UADx Brigade Chorus",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533424F}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b82",
+        "label": "UADx Studio D Chorus",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533424D}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b83",
+        "label": "UADx Waterfall Rotary Speaker",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334439}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f8",
+      "name": "Saturation & Tape",
+      "slots": [
+       {
+        "id": "b84",
+        "label": "Bus EXCITER-104",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5831-303450726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b85",
+        "label": "Decapitator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7944454320}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b86",
+        "label": "Dist COLDFIRE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-436F-466950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b87",
+        "label": "Dist TUBE-CULTURE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5475-437550726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b88",
+        "label": "Saturn 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646533261}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b89",
+        "label": "Tape MELLO-FI",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5461-4D6550726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b90",
+        "label": "UADx A-Type Multiband Enhancer",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334530}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b91",
+        "label": "UADx Ampex ATR-102 Master Tape",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333952}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b92",
+        "label": "UADx Oxide Tape Recorder",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334244}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b93",
+        "label": "UADx Showtime 64 Tube Amp",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493235}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b94",
+        "label": "UADx Studer A800 Tape Recorder",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333942}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b95",
+        "label": "UADx Verve Analog Machines Essentials",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493131}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b96",
+        "label": "UADx Vibe Analog Machines",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493132}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f9",
+      "name": "Filter",
+      "slots": [
+       {
+        "id": "b97",
+        "label": "Filter M12",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D61-466950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b98",
+        "label": "Filter MINI",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D69-466950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b99",
+        "label": "Filter MS-20",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4669-4D7350726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b100",
+        "label": "FilterFreak1",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7946463120}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b101",
+        "label": "FilterFreak2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7946463220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b102",
+        "label": "Micro",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-6246464D6963}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b103",
+        "label": "Simplon",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-62464653696D}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b104",
+        "label": "Volcano 3",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-62464656336C}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f10",
+      "name": "Creative & Vocal",
+      "slots": [
+       {
+        "id": "b105",
+        "label": "EffectRack",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7946585220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b106",
+        "label": "Efx FRAGMENTS",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-6772-616E50726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b107",
+        "label": "Efx MOTIONS",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D6F-746950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b108",
+        "label": "Efx REFRACT",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5246-525450726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b109",
+        "label": "FX-Omnisphere",
+        "action": {
+         "type": "command",
+         "cid": "{84E83221-9255-2987-96FA-E6663C935655}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b110",
+        "label": "HalfTime",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4361-626C43485431}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b111",
+        "label": "Little AlterBoy",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C414220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b112",
+        "label": "Little MicroShift",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C4D5320}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b113",
+        "label": "MicroShift",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794D435320}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b114",
+        "label": "Serum 2 FX",
+        "action": {
+         "type": "command",
+         "cid": "{56534558-6673-5173-6572-756D20322066}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b115",
+        "label": "ShaperBox 3",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4361-626C43474C33}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b116",
+        "label": "UADx Topline Vocal Suite",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493134}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f11",
+      "name": "Utility & Mic",
+      "slots": [
+       {
+        "id": "b117",
+        "label": "UADx Hemisphere Mic Collection",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334448}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b118",
+        "label": "UADx Topline Key Finder",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493133}",
+         "repoId": null
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "tablet": {
+    "cols": 8,
+    "rows": 4,
+    "pages": [
+     {
+      "id": "p1",
+      "name": "분류별",
+      "slots": [
+       {
+        "id": "b119",
+        "label": "Comp",
+        "action": {
+         "type": "folder",
+         "folderId": "f1"
+        }
+       },
+       {
+        "id": "b120",
+        "label": "EQ",
+        "action": {
+         "type": "folder",
+         "folderId": "f2"
+        }
+       },
+       {
+        "id": "b121",
+        "label": "Preamp & Strip",
+        "action": {
+         "type": "folder",
+         "folderId": "f3"
+        }
+       },
+       {
+        "id": "b122",
+        "label": "Reverb",
+        "action": {
+         "type": "folder",
+         "folderId": "f4"
+        }
+       },
+       {
+        "id": "b123",
+        "label": "Delay",
+        "action": {
+         "type": "folder",
+         "folderId": "f5"
+        }
+       },
+       {
+        "id": "b124",
+        "label": "Modulation",
+        "action": {
+         "type": "folder",
+         "folderId": "f6"
+        }
+       },
+       {
+        "id": "b125",
+        "label": "Saturation & Tape",
+        "action": {
+         "type": "folder",
+         "folderId": "f7"
+        }
+       },
+       {
+        "id": "b126",
+        "label": "Filter",
+        "action": {
+         "type": "folder",
+         "folderId": "f8"
+        }
+       },
+       {
+        "id": "b127",
+        "label": "Creative & Vocal",
+        "action": {
+         "type": "folder",
+         "folderId": "f9"
+        }
+       },
+       {
+        "id": "b128",
+        "label": "Utility & Mic",
+        "action": {
+         "type": "folder",
+         "folderId": "f10"
+        }
+       }
+      ]
+     }
+    ],
+    "folders": [
+     {
+      "id": "f1",
+      "name": "Comp",
+      "slots": [
+       {
+        "id": "b1",
+        "label": "Bus FORCE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4275-467350726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b2",
+        "label": "Bus PEAK",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4253-504B50726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b3",
+        "label": "Comp DIODE-609",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-436F-446950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b4",
+        "label": "Comp TUBE-STA",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5453-544150726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b5",
+        "label": "Devil-Loc",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7944564C20}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b6",
+        "label": "Devil-Loc Deluxe",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F79444C4420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b7",
+        "label": "Pro-C 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646433270}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b8",
+        "label": "Pro-DS",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646505372}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b9",
+        "label": "Pro-G",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646504772}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b10",
+        "label": "Pro-L 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-6246464C3270}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b11",
+        "label": "Pro-MB",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646504D62}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b12",
+        "label": "UADx 1176 FET Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334459}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b13",
+        "label": "UADx 1176 Rev A Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333956}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b14",
+        "label": "UADx 1176AE Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533395A}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b15",
+        "label": "UADx 1176LN Rev E Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333958}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b16",
+        "label": "UADx 175-B Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533434B}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b17",
+        "label": "UADx 176 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533434D}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b18",
+        "label": "UADx API 2500 Bus Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334255}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b19",
+        "label": "UADx Capitol Mastering Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334441}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b20",
+        "label": "UADx dbx 160 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333733}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b21",
+        "label": "UADx Empirical Labs Distressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334334}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b22",
+        "label": "UADx Fairchild 660 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334158}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b23",
+        "label": "UADx Fairchild 670 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334156}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b24",
+        "label": "UADx LA-2 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334135}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b25",
+        "label": "UADx LA-2A Gray Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334137}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b26",
+        "label": "UADx LA-2A Silver Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334139}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b27",
+        "label": "UADx LA-2A Tube Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533444A}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b28",
+        "label": "UADx LA-3A Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333635}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b29",
+        "label": "UADx SSL G Bus Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334259}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f2",
+      "name": "EQ",
+      "slots": [
+       {
+        "id": "b30",
+        "label": "Pro-Q 4",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646513470}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b31",
+        "label": "Sie-Q",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7953455120}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b32",
+        "label": "UADx Hitsville EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334433}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b33",
+        "label": "UADx Hitsville EQ Mastering",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334435}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b34",
+        "label": "UADx Little Labs VOG",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333950}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b35",
+        "label": "UADx Manley Massive Passive EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333931}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b36",
+        "label": "UADx Manley Massive Passive MST",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333933}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b37",
+        "label": "UADx Pultec EQP-1A EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533414E}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b38",
+        "label": "UADx Pultec HLF-3C EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334150}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b39",
+        "label": "UADx Pultec MEQ-5 EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334152}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f3",
+      "name": "Preamp & Strip",
+      "slots": [
+       {
+        "id": "b40",
+        "label": "Little Radiator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C524420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b41",
+        "label": "Pre 1973",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5052-373350726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b42",
+        "label": "Pre TridA",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5452-415250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b43",
+        "label": "Radiator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7952414420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b44",
+        "label": "UADx API Vision Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334359}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b45",
+        "label": "UADx Avalon VT-737 Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533434F}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b46",
+        "label": "UADx Century Tube Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334343}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b47",
+        "label": "UADx Helios Type 69 Preamp and EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334336}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b48",
+        "label": "UADx Manley Tube Preamp",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334431}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b49",
+        "label": "UADx SSL E Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334257}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f4",
+      "name": "Reverb",
+      "slots": [
+       {
+        "id": "b50",
+        "label": "Little Plate",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C504C38}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b51",
+        "label": "Pro-R 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646523270}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b52",
+        "label": "Rev INTENSITY",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-416C-675650726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b53",
+        "label": "Rev LX-24",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-524C-657850726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b54",
+        "label": "Rev PLATE-140",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5265-506C50726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b55",
+        "label": "Rev SPRING-636",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5265-477250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b56",
+        "label": "SpaceBlender",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F795370426C}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b57",
+        "label": "SuperPlate",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7953504C38}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b58",
+        "label": "UADx Capitol Chambers",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334349}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b59",
+        "label": "UADx Hitsville Reverb Chambers",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334437}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b60",
+        "label": "UADx Lexicon 224 Digital Reverb",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533394E}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b61",
+        "label": "UADx Pure Plate Reverb",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334332}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b62",
+        "label": "UADx Sound City Studios",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334446}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f5",
+      "name": "Delay",
+      "slots": [
+       {
+        "id": "b63",
+        "label": "Crystallizer",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7943522020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b64",
+        "label": "Delay BRIGADE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D65-427250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b65",
+        "label": "Delay ETERNITY",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4574-657250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b66",
+        "label": "Delay TAPE-201",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5461-323050726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b67",
+        "label": "EchoBoy",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7945422020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b68",
+        "label": "EchoBoy Jr",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7945434220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b69",
+        "label": "Little PrimalTap",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C505420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b70",
+        "label": "PrimalTap",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7950542020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b71",
+        "label": "Timeless 3",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646335473}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b72",
+        "label": "UADx Galaxy Tape Echo",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533424B}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f6",
+      "name": "Modulation",
+      "slots": [
+       {
+        "id": "b73",
+        "label": "Chorus DIMENSION-D",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4469-6D4450726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b74",
+        "label": "Chorus JUN-6",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-434A-553650726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b75",
+        "label": "Flanger BL-20",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-424C-323050726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b76",
+        "label": "PanMan",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F79504D4E20}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b77",
+        "label": "PhaseMistress",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F79504D2020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b78",
+        "label": "Phaser BI-TRON",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4269-547250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b79",
+        "label": "Rotary CLS-222",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-636C-733250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b80",
+        "label": "Tremolator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7954524D20}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b81",
+        "label": "UADx Brigade Chorus",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533424F}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b82",
+        "label": "UADx Studio D Chorus",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533424D}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b83",
+        "label": "UADx Waterfall Rotary Speaker",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334439}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f7",
+      "name": "Saturation & Tape",
+      "slots": [
+       {
+        "id": "b84",
+        "label": "Bus EXCITER-104",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5831-303450726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b85",
+        "label": "Decapitator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7944454320}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b86",
+        "label": "Dist COLDFIRE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-436F-466950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b87",
+        "label": "Dist TUBE-CULTURE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5475-437550726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b88",
+        "label": "Saturn 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646533261}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b89",
+        "label": "Tape MELLO-FI",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5461-4D6550726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b90",
+        "label": "UADx A-Type Multiband Enhancer",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334530}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b91",
+        "label": "UADx Ampex ATR-102 Master Tape",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333952}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b92",
+        "label": "UADx Oxide Tape Recorder",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334244}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b93",
+        "label": "UADx Showtime 64 Tube Amp",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493235}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b94",
+        "label": "UADx Studer A800 Tape Recorder",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333942}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b95",
+        "label": "UADx Verve Analog Machines Essentials",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493131}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b96",
+        "label": "UADx Vibe Analog Machines",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493132}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f8",
+      "name": "Filter",
+      "slots": [
+       {
+        "id": "b97",
+        "label": "Filter M12",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D61-466950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b98",
+        "label": "Filter MINI",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D69-466950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b99",
+        "label": "Filter MS-20",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4669-4D7350726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b100",
+        "label": "FilterFreak1",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7946463120}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b101",
+        "label": "FilterFreak2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7946463220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b102",
+        "label": "Micro",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-6246464D6963}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b103",
+        "label": "Simplon",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-62464653696D}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b104",
+        "label": "Volcano 3",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-62464656336C}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f9",
+      "name": "Creative & Vocal",
+      "slots": [
+       {
+        "id": "b105",
+        "label": "EffectRack",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7946585220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b106",
+        "label": "Efx FRAGMENTS",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-6772-616E50726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b107",
+        "label": "Efx MOTIONS",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D6F-746950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b108",
+        "label": "Efx REFRACT",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5246-525450726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b109",
+        "label": "FX-Omnisphere",
+        "action": {
+         "type": "command",
+         "cid": "{84E83221-9255-2987-96FA-E6663C935655}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b110",
+        "label": "HalfTime",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4361-626C43485431}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b111",
+        "label": "Little AlterBoy",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C414220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b112",
+        "label": "Little MicroShift",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C4D5320}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b113",
+        "label": "MicroShift",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794D435320}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b114",
+        "label": "Serum 2 FX",
+        "action": {
+         "type": "command",
+         "cid": "{56534558-6673-5173-6572-756D20322066}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b115",
+        "label": "ShaperBox 3",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4361-626C43474C33}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b116",
+        "label": "UADx Topline Vocal Suite",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493134}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f10",
+      "name": "Utility & Mic",
+      "slots": [
+       {
+        "id": "b117",
+        "label": "UADx Hemisphere Mic Collection",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334448}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b118",
+        "label": "UADx Topline Key Finder",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493133}",
+         "repoId": null
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "desktop": {
+    "cols": 8,
+    "rows": 4,
+    "pages": [
+     {
+      "id": "p1",
+      "name": "분류별",
+      "slots": [
+       {
+        "id": "b119",
+        "label": "Comp",
+        "action": {
+         "type": "folder",
+         "folderId": "f1"
+        }
+       },
+       {
+        "id": "b120",
+        "label": "EQ",
+        "action": {
+         "type": "folder",
+         "folderId": "f2"
+        }
+       },
+       {
+        "id": "b121",
+        "label": "Preamp & Strip",
+        "action": {
+         "type": "folder",
+         "folderId": "f3"
+        }
+       },
+       {
+        "id": "b122",
+        "label": "Reverb",
+        "action": {
+         "type": "folder",
+         "folderId": "f4"
+        }
+       },
+       {
+        "id": "b123",
+        "label": "Delay",
+        "action": {
+         "type": "folder",
+         "folderId": "f5"
+        }
+       },
+       {
+        "id": "b124",
+        "label": "Modulation",
+        "action": {
+         "type": "folder",
+         "folderId": "f6"
+        }
+       },
+       {
+        "id": "b125",
+        "label": "Saturation & Tape",
+        "action": {
+         "type": "folder",
+         "folderId": "f7"
+        }
+       },
+       {
+        "id": "b126",
+        "label": "Filter",
+        "action": {
+         "type": "folder",
+         "folderId": "f8"
+        }
+       },
+       {
+        "id": "b127",
+        "label": "Creative & Vocal",
+        "action": {
+         "type": "folder",
+         "folderId": "f9"
+        }
+       },
+       {
+        "id": "b128",
+        "label": "Utility & Mic",
+        "action": {
+         "type": "folder",
+         "folderId": "f10"
+        }
+       }
+      ]
+     }
+    ],
+    "folders": [
+     {
+      "id": "f1",
+      "name": "Comp",
+      "slots": [
+       {
+        "id": "b1",
+        "label": "Bus FORCE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4275-467350726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b2",
+        "label": "Bus PEAK",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4253-504B50726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b3",
+        "label": "Comp DIODE-609",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-436F-446950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b4",
+        "label": "Comp TUBE-STA",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5453-544150726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b5",
+        "label": "Devil-Loc",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7944564C20}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b6",
+        "label": "Devil-Loc Deluxe",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F79444C4420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b7",
+        "label": "Pro-C 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646433270}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b8",
+        "label": "Pro-DS",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646505372}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b9",
+        "label": "Pro-G",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646504772}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b10",
+        "label": "Pro-L 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-6246464C3270}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b11",
+        "label": "Pro-MB",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646504D62}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b12",
+        "label": "UADx 1176 FET Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334459}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b13",
+        "label": "UADx 1176 Rev A Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333956}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b14",
+        "label": "UADx 1176AE Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533395A}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b15",
+        "label": "UADx 1176LN Rev E Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333958}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b16",
+        "label": "UADx 175-B Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533434B}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b17",
+        "label": "UADx 176 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533434D}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b18",
+        "label": "UADx API 2500 Bus Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334255}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b19",
+        "label": "UADx Capitol Mastering Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334441}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b20",
+        "label": "UADx dbx 160 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333733}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b21",
+        "label": "UADx Empirical Labs Distressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334334}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b22",
+        "label": "UADx Fairchild 660 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334158}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b23",
+        "label": "UADx Fairchild 670 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334156}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b24",
+        "label": "UADx LA-2 Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334135}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b25",
+        "label": "UADx LA-2A Gray Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334137}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b26",
+        "label": "UADx LA-2A Silver Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334139}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b27",
+        "label": "UADx LA-2A Tube Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533444A}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b28",
+        "label": "UADx LA-3A Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333635}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b29",
+        "label": "UADx SSL G Bus Compressor",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334259}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f2",
+      "name": "EQ",
+      "slots": [
+       {
+        "id": "b30",
+        "label": "Pro-Q 4",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646513470}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b31",
+        "label": "Sie-Q",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7953455120}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b32",
+        "label": "UADx Hitsville EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334433}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b33",
+        "label": "UADx Hitsville EQ Mastering",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334435}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b34",
+        "label": "UADx Little Labs VOG",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333950}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b35",
+        "label": "UADx Manley Massive Passive EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333931}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b36",
+        "label": "UADx Manley Massive Passive MST",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333933}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b37",
+        "label": "UADx Pultec EQP-1A EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533414E}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b38",
+        "label": "UADx Pultec HLF-3C EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334150}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b39",
+        "label": "UADx Pultec MEQ-5 EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334152}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f3",
+      "name": "Preamp & Strip",
+      "slots": [
+       {
+        "id": "b40",
+        "label": "Little Radiator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C524420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b41",
+        "label": "Pre 1973",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5052-373350726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b42",
+        "label": "Pre TridA",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5452-415250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b43",
+        "label": "Radiator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7952414420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b44",
+        "label": "UADx API Vision Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334359}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b45",
+        "label": "UADx Avalon VT-737 Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533434F}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b46",
+        "label": "UADx Century Tube Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334343}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b47",
+        "label": "UADx Helios Type 69 Preamp and EQ",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334336}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b48",
+        "label": "UADx Manley Tube Preamp",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334431}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b49",
+        "label": "UADx SSL E Channel Strip",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334257}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f4",
+      "name": "Reverb",
+      "slots": [
+       {
+        "id": "b50",
+        "label": "Little Plate",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C504C38}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b51",
+        "label": "Pro-R 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646523270}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b52",
+        "label": "Rev INTENSITY",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-416C-675650726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b53",
+        "label": "Rev LX-24",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-524C-657850726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b54",
+        "label": "Rev PLATE-140",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5265-506C50726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b55",
+        "label": "Rev SPRING-636",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5265-477250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b56",
+        "label": "SpaceBlender",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F795370426C}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b57",
+        "label": "SuperPlate",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7953504C38}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b58",
+        "label": "UADx Capitol Chambers",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334349}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b59",
+        "label": "UADx Hitsville Reverb Chambers",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334437}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b60",
+        "label": "UADx Lexicon 224 Digital Reverb",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533394E}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b61",
+        "label": "UADx Pure Plate Reverb",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334332}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b62",
+        "label": "UADx Sound City Studios",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334446}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f5",
+      "name": "Delay",
+      "slots": [
+       {
+        "id": "b63",
+        "label": "Crystallizer",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7943522020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b64",
+        "label": "Delay BRIGADE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D65-427250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b65",
+        "label": "Delay ETERNITY",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4574-657250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b66",
+        "label": "Delay TAPE-201",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5461-323050726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b67",
+        "label": "EchoBoy",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7945422020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b68",
+        "label": "EchoBoy Jr",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7945434220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b69",
+        "label": "Little PrimalTap",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C505420}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b70",
+        "label": "PrimalTap",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7950542020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b71",
+        "label": "Timeless 3",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646335473}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b72",
+        "label": "UADx Galaxy Tape Echo",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533424B}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f6",
+      "name": "Modulation",
+      "slots": [
+       {
+        "id": "b73",
+        "label": "Chorus DIMENSION-D",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4469-6D4450726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b74",
+        "label": "Chorus JUN-6",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-434A-553650726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b75",
+        "label": "Flanger BL-20",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-424C-323050726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b76",
+        "label": "PanMan",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F79504D4E20}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b77",
+        "label": "PhaseMistress",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F79504D2020}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b78",
+        "label": "Phaser BI-TRON",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4269-547250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b79",
+        "label": "Rotary CLS-222",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-636C-733250726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b80",
+        "label": "Tremolator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7954524D20}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b81",
+        "label": "UADx Brigade Chorus",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533424F}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b82",
+        "label": "UADx Studio D Chorus",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-44785533424D}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b83",
+        "label": "UADx Waterfall Rotary Speaker",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334439}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f7",
+      "name": "Saturation & Tape",
+      "slots": [
+       {
+        "id": "b84",
+        "label": "Bus EXCITER-104",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5831-303450726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b85",
+        "label": "Decapitator",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7944454320}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b86",
+        "label": "Dist COLDFIRE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-436F-466950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b87",
+        "label": "Dist TUBE-CULTURE",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5475-437550726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b88",
+        "label": "Saturn 2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-624646533261}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b89",
+        "label": "Tape MELLO-FI",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5461-4D6550726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b90",
+        "label": "UADx A-Type Multiband Enhancer",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334530}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b91",
+        "label": "UADx Ampex ATR-102 Master Tape",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333952}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b92",
+        "label": "UADx Oxide Tape Recorder",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334244}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b93",
+        "label": "UADx Showtime 64 Tube Amp",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493235}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b94",
+        "label": "UADx Studer A800 Tape Recorder",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855333942}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b95",
+        "label": "UADx Verve Analog Machines Essentials",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493131}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b96",
+        "label": "UADx Vibe Analog Machines",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493132}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f8",
+      "name": "Filter",
+      "slots": [
+       {
+        "id": "b97",
+        "label": "Filter M12",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D61-466950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b98",
+        "label": "Filter MINI",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D69-466950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b99",
+        "label": "Filter MS-20",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4669-4D7350726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b100",
+        "label": "FilterFreak1",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7946463120}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b101",
+        "label": "FilterFreak2",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7946463220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b102",
+        "label": "Micro",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-6246464D6963}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b103",
+        "label": "Simplon",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-62464653696D}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b104",
+        "label": "Volcano 3",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4661-62464656336C}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f9",
+      "name": "Creative & Vocal",
+      "slots": [
+       {
+        "id": "b105",
+        "label": "EffectRack",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F7946585220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b106",
+        "label": "Efx FRAGMENTS",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-6772-616E50726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b107",
+        "label": "Efx MOTIONS",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-4D6F-746950726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b108",
+        "label": "Efx REFRACT",
+        "action": {
+         "type": "command",
+         "cid": "{41727475-4156-4953-5246-525450726F63}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b109",
+        "label": "FX-Omnisphere",
+        "action": {
+         "type": "command",
+         "cid": "{84E83221-9255-2987-96FA-E6663C935655}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b110",
+        "label": "HalfTime",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4361-626C43485431}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b111",
+        "label": "Little AlterBoy",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C414220}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b112",
+        "label": "Little MicroShift",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794C4D5320}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b113",
+        "label": "MicroShift",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5354-6F794D435320}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b114",
+        "label": "Serum 2 FX",
+        "action": {
+         "type": "command",
+         "cid": "{56534558-6673-5173-6572-756D20322066}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b115",
+        "label": "ShaperBox 3",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-4361-626C43474C33}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b116",
+        "label": "UADx Topline Vocal Suite",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493134}",
+         "repoId": null
+        }
+       }
+      ]
+     },
+     {
+      "id": "f10",
+      "name": "Utility & Mic",
+      "slots": [
+       {
+        "id": "b117",
+        "label": "UADx Hemisphere Mic Collection",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855334448}",
+         "repoId": null
+        }
+       },
+       {
+        "id": "b118",
+        "label": "UADx Topline Key Finder",
+        "action": {
+         "type": "command",
+         "cid": "{ABCDEF01-9182-FAEB-5541-447855493133}",
+         "repoId": null
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}
