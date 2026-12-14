@@ -7,6 +7,7 @@ BUILD_DIR="$ROOT_DIR/build/macos"
 APP_NAME="DAW Deck.app"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME"
 INSTALL_PATH="/Applications/$APP_NAME"
+SIGN_IDENTITY="${SDS_CODESIGN_IDENTITY:--}"
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
@@ -98,8 +99,9 @@ else
   echo "[경고] mapping.json을 찾지 못했습니다. 실행 시 외부 경로에서 탐색합니다."
 fi
 
-echo "==> Ad-hoc 서명..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+echo "==> 앱 서명..."
+codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+codesign --verify --deep --strict "$APP_BUNDLE"
 
 echo "==> /Applications 설치..."
 rm -rf "$INSTALL_PATH"
