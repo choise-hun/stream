@@ -320,12 +320,13 @@ module.exports = { createAgent };
 
 if (require.main === module) {
   const PORT = Number(process.env.PORT || 8420);
-  const agent = createAgent();
+  const dataDir = process.env.SDS_DATA_DIR || path.join(__dirname, "data");
+  const agent = createAgent({ dataDir });
   agent.server.listen(PORT, "0.0.0.0", () => {
     console.log(`DAW Deck 실행 중${process.env.DRY_RUN ? " (DRY_RUN: 키 입력 안 함)" : ""}`);
     console.log(`  플러그인 ${agent.loadMapping().length}개 로드 (${agent.mappingPath})`);
     if (agent.pairing.corrupt) {
-      console.log("  기기 파일(app/data/devices.json)을 읽을 수 없어 연결할 수 없습니다. 파일을 옮긴 뒤 다시 켜세요.");
+      console.log(`  기기 파일(${path.join(dataDir, "devices.json")})을 읽을 수 없어 연결할 수 없습니다. 파일을 옮긴 뒤 다시 켜세요.`);
     } else {
       const { code } = agent.issueStartupCode();
       console.log(`  연결 코드: ${code} (2분 동안 한 번만 사용)`);
