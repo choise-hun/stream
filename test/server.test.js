@@ -7,8 +7,8 @@ const http = require('node:http');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
-const { EventEmitter } = require('node:events');
+const { execFileSync, spawn } = require('node:child_process');
+const { EventEmitter, once } = require('node:events');
 const { Readable } = require('node:stream');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,6 +19,31 @@ const { createRegistry, createQueue, keyScript } = require('../app/agent/executi
 const T0 = Date.parse('2026-12-09T00:00:00Z');
 const noKeepAlive = new http.Agent({ keepAlive: false });
 const LAN_IP = '192.168.0.5';
+
+test('CLI는 SDS_DATA_DIR의 기존 기기 파일을 읽는다', { timeout: 5000 }, async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'streamdeckstyle-cli-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const devicesPath = path.join(dataDir, 'devices.json');
+  fs.writeFileSync(devicesPath, '{');
+  const server = spawn(process.execPath, [path.join(__dirname, '../app/server.js')], {
+    env: { ...process.env, PORT: '0', SDS_DATA_DIR: dataDir, DRY_RUN: '1' },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const exited = once(server, 'close');
+  t.after(async () => {
+    server.kill();
+    await exited;
+  });
+
+  let output = '';
+  for await (const chunk of server.stdout) {
+    output += chunk;
+    if (output.includes('폰/아이패드에서 접속:')) break;
+  }
+  assert.ok(output.includes(`기기 파일(${devicesPath})을 읽을 수 없어`), output);
+  assert.doesNotMatch(output, /연결 코드:/);
+  assert.equal(fs.readFileSync(devicesPath, 'utf8'), '{');
+});
 
 function makeLog() {
   const lines = [];

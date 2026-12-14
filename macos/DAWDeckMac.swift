@@ -641,10 +641,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return nil
     }
 
-    private func ensureDataDirectory() -> URL {
+    private func ensureDataDirectory() throws -> URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let dataDir = appSupport.appendingPathComponent("DAW Deck/data", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         return dataDir
     }
 
@@ -676,10 +676,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             return
         }
 
-        let dataDir = ensureDataDirectory()
-        let bundledDataLink = serverDir.appendingPathComponent("data")
-        if !FileManager.default.fileExists(atPath: bundledDataLink.path) {
-            try? FileManager.default.createSymbolicLink(at: bundledDataLink, withDestinationURL: dataDir)
+        let dataDir: URL
+        do {
+            dataDir = try ensureDataDirectory()
+        } catch {
+            appendLog("[오류] 앱 데이터 폴더를 만들 수 없습니다: \(error.localizedDescription)")
+            return
         }
 
         let proc = Process()
@@ -689,6 +691,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         var env = ProcessInfo.processInfo.environment
         env["PORT"] = String(port)
+        env["SDS_DATA_DIR"] = dataDir.path
         if let mappingPath = resolveMappingPath(resourceURL: resourceURL, env: env) {
             env["MAPPING"] = mappingPath
             resolvedMappingPath = mappingPath
