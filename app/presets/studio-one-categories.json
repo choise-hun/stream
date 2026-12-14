@@ -1,0 +1,474 @@
+{
+  "{41727475-4156-4953-416C-675650726F63}": {
+    "basis": "Arturia — Rev INTENSITY (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{41727475-4156-4953-424C-323050726F63}": {
+    "basis": "Arturia — Flanger BL-20 (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{41727475-4156-4953-4253-504B50726F63}": {
+    "basis": "Arturia — Bus PEAK (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{41727475-4156-4953-4269-547250726F63}": {
+    "basis": "Arturia — Phaser BI-TRON (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{41727475-4156-4953-4275-467350726F63}": {
+    "basis": "Arturia — Bus FORCE (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{41727475-4156-4953-434A-553650726F63}": {
+    "basis": "Arturia — Chorus JUN-6 (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{41727475-4156-4953-436F-446950726F63}": {
+    "basis": "Arturia — Comp DIODE-609 (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{41727475-4156-4953-436F-466950726F63}": {
+    "basis": "Arturia — Dist COLDFIRE (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{41727475-4156-4953-4469-6D4450726F63}": {
+    "basis": "Arturia — Chorus DIMENSION-D (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{41727475-4156-4953-4574-657250726F63}": {
+    "basis": "Arturia — Delay ETERNITY (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{41727475-4156-4953-4669-4D7350726F63}": {
+    "basis": "Arturia — Filter MS-20 (명세 §4.4)",
+    "category": "Filter"
+  },
+  "{41727475-4156-4953-4D61-466950726F63}": {
+    "basis": "Arturia — Filter M12 (명세 §4.4)",
+    "category": "Filter"
+  },
+  "{41727475-4156-4953-4D65-427250726F63}": {
+    "basis": "Arturia — Delay BRIGADE (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{41727475-4156-4953-4D69-466950726F63}": {
+    "basis": "Arturia — Filter MINI (명세 §4.4)",
+    "category": "Filter"
+  },
+  "{41727475-4156-4953-4D6F-746950726F63}": {
+    "basis": "Arturia — Efx MOTIONS (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{41727475-4156-4953-5052-373350726F63}": {
+    "basis": "Arturia — Pre 1973 (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{41727475-4156-4953-5246-525450726F63}": {
+    "basis": "Arturia — Efx REFRACT (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{41727475-4156-4953-524C-657850726F63}": {
+    "basis": "Arturia — Rev LX-24 (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{41727475-4156-4953-5265-477250726F63}": {
+    "basis": "Arturia — Rev SPRING-636 (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{41727475-4156-4953-5265-506C50726F63}": {
+    "basis": "Arturia — Rev PLATE-140 (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{41727475-4156-4953-5452-415250726F63}": {
+    "basis": "Arturia — Pre TridA (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{41727475-4156-4953-5453-544150726F63}": {
+    "basis": "Arturia — Comp TUBE-STA (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{41727475-4156-4953-5461-323050726F63}": {
+    "basis": "Arturia — Delay TAPE-201 (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{41727475-4156-4953-5461-4D6550726F63}": {
+    "basis": "Arturia — Tape MELLO-FI (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{41727475-4156-4953-5475-437550726F63}": {
+    "basis": "Arturia — Dist TUBE-CULTURE (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{41727475-4156-4953-5831-303450726F63}": {
+    "basis": "Arturia — Bus EXCITER-104 (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{41727475-4156-4953-636C-733250726F63}": {
+    "basis": "Arturia — Rotary CLS-222 (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{41727475-4156-4953-6772-616E50726F63}": {
+    "basis": "Arturia — Efx FRAGMENTS (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{56534558-6673-5173-6572-756D20322066}": {
+    "basis": "Xfer Records — Serum 2 FX (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{84E83221-9255-2987-96FA-E6663C935655}": {
+    "basis": "Spectrasonics — FX-Omnisphere (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{ABCDEF01-9182-FAEB-4361-626C43474C33}": {
+    "basis": "Cableguys — ShaperBox 3 (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{ABCDEF01-9182-FAEB-4361-626C43485431}": {
+    "basis": "Cableguys — HalfTime (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{ABCDEF01-9182-FAEB-4661-624646335473}": {
+    "basis": "FabFilter — Timeless 3 (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{ABCDEF01-9182-FAEB-4661-624646433270}": {
+    "basis": "FabFilter — Pro-C 2 (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-4661-6246464C3270}": {
+    "basis": "FabFilter — Pro-L 2 (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-4661-6246464D6963}": {
+    "basis": "FabFilter — Micro (명세 §4.4)",
+    "category": "Filter"
+  },
+  "{ABCDEF01-9182-FAEB-4661-624646504772}": {
+    "basis": "FabFilter — Pro-G (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-4661-624646504D62}": {
+    "basis": "FabFilter — Pro-MB (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-4661-624646505372}": {
+    "basis": "FabFilter — Pro-DS (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-4661-624646513470}": {
+    "basis": "FabFilter — Pro-Q 4 (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-4661-624646523270}": {
+    "basis": "FabFilter — Pro-R 2 (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{ABCDEF01-9182-FAEB-4661-624646533261}": {
+    "basis": "FabFilter — Saturn 2 (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{ABCDEF01-9182-FAEB-4661-62464653696D}": {
+    "basis": "FabFilter — Simplon (명세 §4.4)",
+    "category": "Filter"
+  },
+  "{ABCDEF01-9182-FAEB-4661-62464656336C}": {
+    "basis": "FabFilter — Volcano 3 (명세 §4.4)",
+    "category": "Filter"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7943522020}": {
+    "basis": "Soundtoys — Crystallizer (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7944454320}": {
+    "basis": "Soundtoys — Decapitator (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F79444C4420}": {
+    "basis": "Soundtoys — Devil-Loc Deluxe (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7944564C20}": {
+    "basis": "Soundtoys — Devil-Loc (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7945422020}": {
+    "basis": "Soundtoys — EchoBoy (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7945434220}": {
+    "basis": "Soundtoys — EchoBoy Jr (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7946463120}": {
+    "basis": "Soundtoys — FilterFreak1 (명세 §4.4)",
+    "category": "Filter"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7946463220}": {
+    "basis": "Soundtoys — FilterFreak2 (명세 §4.4)",
+    "category": "Filter"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7946585220}": {
+    "basis": "Soundtoys — EffectRack (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F794C414220}": {
+    "basis": "Soundtoys — Little AlterBoy (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F794C4D5320}": {
+    "basis": "Soundtoys — Little MicroShift (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F794C504C38}": {
+    "basis": "Soundtoys — Little Plate (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F794C505420}": {
+    "basis": "Soundtoys — Little PrimalTap (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F794C524420}": {
+    "basis": "Soundtoys — Little Radiator (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F794D435320}": {
+    "basis": "Soundtoys — MicroShift (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F79504D2020}": {
+    "basis": "Soundtoys — PhaseMistress (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F79504D4E20}": {
+    "basis": "Soundtoys — PanMan (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7950542020}": {
+    "basis": "Soundtoys — PrimalTap (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7952414420}": {
+    "basis": "Soundtoys — Radiator (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7953455120}": {
+    "basis": "Soundtoys — Sie-Q (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7953504C38}": {
+    "basis": "Soundtoys — SuperPlate (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F795370426C}": {
+    "basis": "Soundtoys — SpaceBlender (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{ABCDEF01-9182-FAEB-5354-6F7954524D20}": {
+    "basis": "Soundtoys — Tremolator (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855333635}": {
+    "basis": "Universal Audio (UADx) — UADx LA-3A Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855333733}": {
+    "basis": "Universal Audio (UADx) — UADx dbx 160 Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855333931}": {
+    "basis": "Universal Audio (UADx) — UADx Manley Massive Passive EQ (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855333933}": {
+    "basis": "Universal Audio (UADx) — UADx Manley Massive Passive MST (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855333942}": {
+    "basis": "Universal Audio (UADx) — UADx Studer A800 Tape Recorder (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533394E}": {
+    "basis": "Universal Audio (UADx) — UADx Lexicon 224 Digital Reverb (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855333950}": {
+    "basis": "Universal Audio (UADx) — UADx Little Labs VOG (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855333952}": {
+    "basis": "Universal Audio (UADx) — UADx Ampex ATR-102 Master Tape (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855333956}": {
+    "basis": "Universal Audio (UADx) — UADx 1176 Rev A Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855333958}": {
+    "basis": "Universal Audio (UADx) — UADx 1176LN Rev E Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533395A}": {
+    "basis": "Universal Audio (UADx) — UADx 1176AE Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334135}": {
+    "basis": "Universal Audio (UADx) — UADx LA-2 Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334137}": {
+    "basis": "Universal Audio (UADx) — UADx LA-2A Gray Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334139}": {
+    "basis": "Universal Audio (UADx) — UADx LA-2A Silver Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533414E}": {
+    "basis": "Universal Audio (UADx) — UADx Pultec EQP-1A EQ (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334150}": {
+    "basis": "Universal Audio (UADx) — UADx Pultec HLF-3C EQ (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334152}": {
+    "basis": "Universal Audio (UADx) — UADx Pultec MEQ-5 EQ (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334156}": {
+    "basis": "Universal Audio (UADx) — UADx Fairchild 670 Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334158}": {
+    "basis": "Universal Audio (UADx) — UADx Fairchild 660 Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334244}": {
+    "basis": "Universal Audio (UADx) — UADx Oxide Tape Recorder (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533424B}": {
+    "basis": "Universal Audio (UADx) — UADx Galaxy Tape Echo (명세 §4.4)",
+    "category": "Delay"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533424D}": {
+    "basis": "Universal Audio (UADx) — UADx Studio D Chorus (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533424F}": {
+    "basis": "Universal Audio (UADx) — UADx Brigade Chorus (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334255}": {
+    "basis": "Universal Audio (UADx) — UADx API 2500 Bus Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334257}": {
+    "basis": "Universal Audio (UADx) — UADx SSL E Channel Strip (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334259}": {
+    "basis": "Universal Audio (UADx) — UADx SSL G Bus Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334332}": {
+    "basis": "Universal Audio (UADx) — UADx Pure Plate Reverb (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334334}": {
+    "basis": "Universal Audio (UADx) — UADx Empirical Labs Distressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334336}": {
+    "basis": "Universal Audio (UADx) — UADx Helios Type 69 Preamp and EQ (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334343}": {
+    "basis": "Universal Audio (UADx) — UADx Century Tube Channel Strip (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334349}": {
+    "basis": "Universal Audio (UADx) — UADx Capitol Chambers (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533434B}": {
+    "basis": "Universal Audio (UADx) — UADx 175-B Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533434D}": {
+    "basis": "Universal Audio (UADx) — UADx 176 Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533434F}": {
+    "basis": "Universal Audio (UADx) — UADx Avalon VT-737 Channel Strip (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334359}": {
+    "basis": "Universal Audio (UADx) — UADx API Vision Channel Strip (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334431}": {
+    "basis": "Universal Audio (UADx) — UADx Manley Tube Preamp (명세 §4.4)",
+    "category": "Preamp & Strip"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334433}": {
+    "basis": "Universal Audio (UADx) — UADx Hitsville EQ (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334435}": {
+    "basis": "Universal Audio (UADx) — UADx Hitsville EQ Mastering (명세 §4.4)",
+    "category": "EQ"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334437}": {
+    "basis": "Universal Audio (UADx) — UADx Hitsville Reverb Chambers (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334439}": {
+    "basis": "Universal Audio (UADx) — UADx Waterfall Rotary Speaker (명세 §4.4)",
+    "category": "Modulation"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334441}": {
+    "basis": "Universal Audio (UADx) — UADx Capitol Mastering Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334446}": {
+    "basis": "Universal Audio (UADx) — UADx Sound City Studios (명세 §4.4)",
+    "category": "Reverb"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334448}": {
+    "basis": "Universal Audio (UADx) — UADx Hemisphere Mic Collection (명세 §4.4)",
+    "category": "Utility & Mic"
+  },
+  "{ABCDEF01-9182-FAEB-5541-44785533444A}": {
+    "basis": "Universal Audio (UADx) — UADx LA-2A Tube Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334459}": {
+    "basis": "Universal Audio (UADx) — UADx 1176 FET Compressor (명세 §4.4)",
+    "category": "Comp"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855334530}": {
+    "basis": "Universal Audio (UADx) — UADx A-Type Multiband Enhancer (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855493131}": {
+    "basis": "Universal Audio (UADx) — UADx Verve Analog Machines Essentials (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855493132}": {
+    "basis": "Universal Audio (UADx) — UADx Vibe Analog Machines (명세 §4.4)",
+    "category": "Saturation & Tape"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855493133}": {
+    "basis": "Universal Audio (UADx) — UADx Topline Key Finder (명세 §4.4)",
+    "category": "Utility & Mic"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855493134}": {
+    "basis": "Universal Audio (UADx) — UADx Topline Vocal Suite (명세 §4.4)",
+    "category": "Creative & Vocal"
+  },
+  "{ABCDEF01-9182-FAEB-5541-447855493235}": {
+    "basis": "Universal Audio (UADx) — UADx Showtime 64 Tube Amp (명세 §4.4)",
+    "category": "Saturation & Tape"
+  }
+}
