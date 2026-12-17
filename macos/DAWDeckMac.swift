@@ -3,6 +3,10 @@ import ApplicationServices
 import ServiceManagement
 import WebKit
 
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var statusItem: NSStatusItem!
     private let loginItem = SMAppService.mainApp
@@ -24,7 +28,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     private var statusMenuItem: NSMenuItem!
     private var codeMenuItem: NSMenuItem!
     private var addressesMenuItem: NSMenuItem!
-    private var reposMenuItem: NSMenuItem!
     private var axMenuItem: NSMenuItem!
     private var autoMenuItem: NSMenuItem!
     private var loginMenuItem: NSMenuItem!
@@ -40,6 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     private var winLoginButton: NSButton!
     private var winLoginSettingsButton: NSButton!
     private var winLogView: NSTextView!
+    private var winReposStack: NSStackView!
+    private var winReposHeight: NSLayoutConstraint!
+    private var winRepoEntries: [RepoEntry] = []
 
     // 열려 있는 저장소 폴더 선택창. 하나만 연다.
     private var repoPanel: NSOpenPanel?
@@ -110,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
 
     private func setupMainWindow() {
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 660),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
@@ -209,6 +215,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         loginRow.addArrangedSubview(winLoginButton)
         loginRow.addArrangedSubview(winLoginSettingsButton)
 
+        // 저장소 (V1-E3d: 메뉴바 서브메뉴 대신 서버 관리 창에서 추가·제거)
+        let reposHeaderRow = NSStackView()
+        reposHeaderRow.orientation = .horizontal
+        reposHeaderRow.spacing = 10
+        reposHeaderRow.alignment = .centerY
+        let reposHeader = NSTextField(labelWithString: "저장소")
+        reposHeader.font = .systemFont(ofSize: 12, weight: .medium)
+        reposHeader.textColor = NSColor(white: 0.65, alpha: 1)
+        let addRepoBtn = NSButton(title: "+ 저장소 추가…", target: self, action: #selector(addRepo))
+        addRepoBtn.bezelStyle = .rounded
+        reposHeaderRow.addArrangedSubview(reposHeader)
+        reposHeaderRow.addArrangedSubview(addRepoBtn)
+
+        winReposStack = NSStackView()
+        winReposStack.orientation = .vertical
+        winReposStack.alignment = .leading
+        winReposStack.spacing = 6
+        winReposStack.translatesAutoresizingMaskIntoConstraints = false
+
+        // 저장소가 많아도 창 밖으로 넘치지 않게 높이를 제한하고 스크롤한다.
+        let reposScroll = NSScrollView()
+        reposScroll.translatesAutoresizingMaskIntoConstraints = false
+        reposScroll.hasVerticalScroller = true
+        reposScroll.drawsBackground = false
+        reposScroll.borderType = .noBorder
+        let reposDoc = FlippedView()
+        reposDoc.translatesAutoresizingMaskIntoConstraints = false
+        reposDoc.addSubview(winReposStack)
+        reposScroll.documentView = reposDoc
+        NSLayoutConstraint.activate([
+            winReposStack.topAnchor.constraint(equalTo: reposDoc.topAnchor),
+            winReposStack.bottomAnchor.constraint(equalTo: reposDoc.bottomAnchor),
+            winReposStack.leadingAnchor.constraint(equalTo: reposDoc.leadingAnchor),
+            winReposStack.trailingAnchor.constraint(equalTo: reposDoc.trailingAnchor),
+            reposDoc.widthAnchor.constraint(equalTo: reposScroll.contentView.widthAnchor),
+        ])
+        winReposHeight = reposScroll.heightAnchor.constraint(equalToConstant: 24)
+
         let logHeader = NSTextField(labelWithString: "서버 로그")
         logHeader.font = .systemFont(ofSize: 12, weight: .medium)
         logHeader.textColor = NSColor(white: 0.65, alpha: 1)
@@ -234,6 +278,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         contentStack.addArrangedSubview(btnRow1)
         contentStack.addArrangedSubview(btnRow2)
         contentStack.addArrangedSubview(loginRow)
+        contentStack.addArrangedSubview(reposHeaderRow)
+        contentStack.addArrangedSubview(reposScroll)
         contentStack.addArrangedSubview(logHeader)
         contentStack.addArrangedSubview(scroll)
 
@@ -243,10 +289,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             contentStack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
             contentStack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
             scroll.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            reposScroll.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            winReposHeight,
             scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 210),
         ])
 
         mainWindow = win
+        rebuildReposSection()
     }
 
     private func setupDeckWindow() {
@@ -335,6 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
 
     @objc private func showMainWindow() {
         refreshLoginItemStatus()
+        rebuildReposSection()
         mainWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         refreshPermissionStatus()
@@ -573,9 +623,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         addressesMenuItem.submenu = NSMenu()
         menu.addItem(addressesMenuItem)
 
-        reposMenuItem = NSMenuItem(title: "저장소", action: nil, keyEquivalent: "")
-        menu.addItem(reposMenuItem)
-        rebuildReposMenu()
+        let reposItem = NSMenuItem(title: "저장소 관리…", action: #selector(showMainWindow), keyEquivalent: "")
+        reposItem.target = self
+        menu.addItem(reposItem)
 
         let openBrowserItem = NSMenuItem(title: "브라우저에서 열기 (localhost:8420)", action: #selector(openInBrowser), keyEquivalent: "o")
         openBrowserItem.target = self
@@ -611,7 +661,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
 
     func menuWillOpen(_ menu: NSMenu) {
         refreshLoginItemStatus()
-        rebuildReposMenu()
     }
 
     // MARK: - 저장소 (V1-E3 명세 §4)
@@ -620,52 +669,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         RepoStore(fileURL: dataDirectoryURL.appendingPathComponent("repos.json"))
     }
 
-    private func rebuildReposMenu() {
-        let menu = NSMenu()
-        let addItem = NSMenuItem(title: "저장소 추가…", action: #selector(addRepo), keyEquivalent: "")
-        addItem.target = self
-        menu.addItem(addItem)
+    private func rebuildReposSection() {
+        guard let stack = winReposStack else { return }
+        // 내용 높이만큼 보이되 150pt를 넘으면 스크롤한다.
+        defer {
+            stack.layoutSubtreeIfNeeded()
+            winReposHeight.constant = min(max(stack.fittingSize.height, 24), 150)
+        }
+        stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
+        winRepoEntries = []
+
+        func note(_ text: String) -> NSTextField {
+            let label = NSTextField(wrappingLabelWithString: text)
+            label.font = .systemFont(ofSize: 12)
+            label.textColor = NSColor(white: 0.78, alpha: 1)
+            return label
+        }
 
         do {
-            let entries = try repoStore.list()
-            reposMenuItem.title = "저장소 (\(entries.count))"
-            if !entries.isEmpty { menu.addItem(.separator()) }
-            for entry in entries {
-                let item = NSMenuItem(title: entry.problem == nil ? entry.name : "⚠️ \(entry.name)", action: nil, keyEquivalent: "")
-                item.submenu = repoSubmenu(for: entry)
-                menu.addItem(item)
-            }
+            winRepoEntries = try repoStore.list()
         } catch {
-            reposMenuItem.title = "저장소 (확인 필요)"
-            menu.addItem(.separator())
-            menu.addItem(disabledMenuItem("repos.json을 읽을 수 없어요"))
+            stack.addArrangedSubview(note("repos.json을 읽을 수 없어요. 파일을 확인한 뒤 다시 열어 주세요."))
+            return
         }
-        reposMenuItem.submenu = menu
-    }
-
-    private func repoSubmenu(for entry: RepoEntry) -> NSMenu {
-        let menu = NSMenu()
-        menu.addItem(disabledMenuItem(abbreviatedPath(entry.path)))
-        switch entry.problem {
-        case .folderMissing:
-            menu.addItem(disabledMenuItem("git 폴더를 찾을 수 없어요"))
-        case .invalidId:
-            menu.addItem(disabledMenuItem("저장소 ID가 겹치거나 올바르지 않아요"))
-        case nil:
-            break
+        if winRepoEntries.isEmpty {
+            stack.addArrangedSubview(note("등록된 저장소가 없어요. + 저장소 추가…로 git 폴더를 고르세요."))
+            return
         }
-        menu.addItem(.separator())
-        let removeItem = NSMenuItem(title: "목록에서 제거", action: #selector(removeRepo(_:)), keyEquivalent: "")
-        removeItem.target = self
-        removeItem.representedObject = entry
-        menu.addItem(removeItem)
-        return menu
-    }
+        for (index, entry) in winRepoEntries.enumerated() {
+            let row = NSStackView()
+            row.orientation = .horizontal
+            row.spacing = 10
+            row.alignment = .centerY
 
-    private func disabledMenuItem(_ title: String) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.isEnabled = false
-        return item
+            let text = NSStackView()
+            text.orientation = .vertical
+            text.alignment = .leading
+            text.spacing = 1
+            let name = NSTextField(labelWithString: entry.problem == nil ? entry.name : "⚠️ \(entry.name)")
+            name.font = .systemFont(ofSize: 13, weight: .semibold)
+            name.textColor = .white
+            let path = NSTextField(labelWithString: abbreviatedPath(entry.path))
+            path.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
+            path.textColor = NSColor(white: 0.78, alpha: 1)
+            path.lineBreakMode = .byTruncatingMiddle
+            text.addArrangedSubview(name)
+            text.addArrangedSubview(path)
+            switch entry.problem {
+            case .folderMissing: text.addArrangedSubview(note("git 폴더를 찾을 수 없어요"))
+            case .invalidId: text.addArrangedSubview(note("저장소 ID가 겹치거나 올바르지 않아요"))
+            case nil: break
+            }
+            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+            let remove = NSButton(title: "제거", target: self, action: #selector(removeRepo(_:)))
+            remove.bezelStyle = .rounded
+            remove.tag = index
+            remove.setContentHuggingPriority(.required, for: .horizontal)
+
+            row.addArrangedSubview(text)
+            row.addArrangedSubview(remove)
+            stack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
     }
 
     private func abbreviatedPath(_ path: String) -> String {
@@ -728,24 +794,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
                 throw RepoStoreError.writeFailed(error)
             }
             let entry = try repoStore.add(folder: folder)
-            rebuildReposMenu()
+            rebuildReposSection()
             appendLog("[저장소] 추가: \(entry.name) (\(entry.repoId))")
             showRepoAlert("저장소를 추가했어요", "기기의 편집 모드에서 버튼을 누르고 저장소로 \(entry.name)을 고르세요.")
         } catch {
-            rebuildReposMenu()
+            rebuildReposSection()
             showRepoError(error)
         }
     }
 
-    @objc private func removeRepo(_ sender: NSMenuItem) {
-        guard let entry = sender.representedObject as? RepoEntry else { return }
+    @objc private func removeRepo(_ sender: NSButton) {
+        guard winRepoEntries.indices.contains(sender.tag) else { return }
+        let entry = winRepoEntries[sender.tag]
         do {
             if try repoStore.remove(repoId: entry.repoId, path: entry.path) {
                 appendLog("[저장소] 제거: \(entry.name) (\(entry.repoId))")
             }
-            rebuildReposMenu()
+            rebuildReposSection()
         } catch {
-            rebuildReposMenu()
+            rebuildReposSection()
             showRepoError(error)
         }
     }

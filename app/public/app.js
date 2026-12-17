@@ -201,7 +201,7 @@ function disabledInfo(b) {
   return null;
 }
 
-const NO_REPOS_TEXT = "쓸 수 있는 저장소가 없어요. Mac 메뉴바 → 저장소 → 저장소 추가…에서 git 폴더를 고르세요.";
+const NO_REPOS_TEXT = "쓸 수 있는 저장소가 없어요. Mac 메뉴바 아이콘 → 저장소 관리…에서 + 저장소 추가…를 눌러 git 폴더를 고르세요.";
 const REASONS = {
   CLI_OR_SKILL_MISSING: { text: "도구 미설치", reason: "PR 리뷰에 필요한 도구(gh·AI CLI·pr-review-fix 스킬) 중 이 PC에 없는 것이 있어요. 설치한 뒤 다시 누르세요." },
   CONFIG_DIR_MISSING: { text: "config 없음", reason: "PC에 ~/config 폴더(또는 SDS_CONFIG_DIR)가 없어 실행할 수 없어요. 폴더를 준비한 뒤 다시 누르세요." },
