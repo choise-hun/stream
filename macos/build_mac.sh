@@ -20,7 +20,7 @@ swiftc -O \
   -framework ApplicationServices \
   -framework ServiceManagement \
   -framework WebKit \
-  "$MACOS_DIR/DAWDeckMac.swift" \
+  "$MACOS_DIR/RepoStore.swift" "$MACOS_DIR/DAWDeckMac.swift" \
   -o "$APP_BUNDLE/Contents/MacOS/DAW Deck"
 
 cp "$MACOS_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
