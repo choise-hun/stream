@@ -145,6 +145,7 @@ async function toggleMode() {
     S.mode = "edit"; S.editDevice = S.device;
     stopAllTimers(); S.asleep = false; // 편집 중 타이머 정합성·잠자기 해제(D2-D12·D14). 밝기는 유지한다
     if (S.modal) closeModal(false); // 열려 있던 확인 창은 닫는다
+    refreshCommands(); // 저장소를 새로 등록했을 수 있다. 화면 전환을 기다리게 하지 않는다
   }
   ++editProfileSeq;
   S.hint = "";
@@ -426,6 +427,7 @@ function settingsForm(b) {
       const repos = [...(S.repos || new Map()).entries()].map(([id, name]) => `<option value="${esc(id)}"${id === a.repoId ? " selected" : ""}>${esc(name)}</option>`);
       if (a.repoId && !(S.repos && S.repos.has(a.repoId))) repos.unshift(`<option value="${esc(a.repoId)}" selected>${esc(a.repoId)} (찾을 수 없음)</option>`);
       extra += `<label>저장소<select data-change="repo" data-f="repo"><option value="">저장소 고르기</option>${repos.join("")}</select></label>`;
+      if (!S.repos || !S.repos.size) extra += `<p class="note" role="status">${esc(S.reposError || NO_REPOS_TEXT)}</p>`;
     }
   }
   return `<div class="settings"><p class="sel-title">${i + 1}번 칸 · ${esc(TYPE_NAMES[a.type] || a.type)}</p>

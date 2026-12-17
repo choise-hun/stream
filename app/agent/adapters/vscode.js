@@ -169,16 +169,23 @@ function createVscodeAdapter({
   const reviewReady = (ai) => platform === "darwin" && exists(skillPath(ai)) && hasCommand("gh") && hasCommand(aiBin(ai));
 
   // ---------- 명령 목록 ----------
+  // reason: 화면이 문구를 정하는 코드(NO_REPOS·CLI_OR_SKILL_MISSING·CONFIG_DIR_MISSING) 또는 null. available이 true면 항상 null.
   function commands() {
+    const hasRepos = safeRepos().length > 0; // 한 번만 검사한다(명령마다 git을 반복 실행하지 않는다)
+    const config = configReady();
+    const sync = config && bashReady() && hasRepos;
+    const syncReason = sync ? null : !hasRepos ? "NO_REPOS" : !config ? "CONFIG_DIR_MISSING" : null;
     return [
-      { cid: SYNC, adapter: "vscode", name: "원격 기준으로 최신화", vendor: "", format: "", available: configReady() && bashReady() && safeRepos().length > 0, needsConfirm: false, needsRepo: true },
-      { cid: SAVE, adapter: "vscode", name: "config 변경 원격 저장", vendor: "", format: "", available: configReady(), needsConfirm: true, needsRepo: false },
-      ...Array.from(REVIEW, ([cid, ai]) => ({
-        cid, adapter: "vscode", name: `PR 리뷰 (${ai.name})`, vendor: "", format: "",
-        available: reviewReady(ai) && safeRepos().length > 0, needsConfirm: false, needsRepo: true,
-      })),
+      { cid: SYNC, adapter: "vscode", name: "원격 기준으로 최신화", vendor: "", format: "", available: sync, reason: syncReason, needsConfirm: false, needsRepo: true },
+      { cid: SAVE, adapter: "vscode", name: "config 변경 원격 저장", vendor: "", format: "", available: config, reason: config ? null : "CONFIG_DIR_MISSING", needsConfirm: true, needsRepo: false },
+      ...Array.from(REVIEW, ([cid, ai]) => {
+        const tools = reviewReady(ai);
+        const available = tools && hasRepos;
+        const reason = available || platform !== "darwin" ? null : !hasRepos ? "NO_REPOS" : "CLI_OR_SKILL_MISSING";
+        return { cid, adapter: "vscode", name: `PR 리뷰 (${ai.name})`, vendor: "", format: "", available, reason, needsConfirm: false, needsRepo: true };
+      }),
       ...Array.from(SHORTCUTS, ([cid, [name]]) => ({
-        cid, adapter: "vscode", name, vendor: "", format: "", available: shortcutsReady, needsConfirm: false, needsRepo: false,
+        cid, adapter: "vscode", name, vendor: "", format: "", available: shortcutsReady, reason: null, needsConfirm: false, needsRepo: false,
       })),
     ];
   }
