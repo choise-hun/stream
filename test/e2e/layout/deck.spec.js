@@ -39,6 +39,8 @@ layoutSuite({
     state('editProfileEdit', {}),
     state('editProfileIO', {}),
     state('editProfileDelete', { profiles: two }),
+    state('editDeviceGroup', {}),
+    state('editArmed', {}),
     state('editConflict', { reply: ({ method }) => (method === 'PUT' ? { status: 409, body: { ok: false, error: '다른 곳에서 먼저 바뀌었어요. 다시 불러오세요.', code: 'LAYOUT_CONFLICT', revision: 7 } } : undefined) }),
   ],
   ready: async (page, name) => {
@@ -51,6 +53,8 @@ layoutSuite({
     if (name === 'useFolder') await page.locator('[data-act="key"][data-id="b4"]').click();
     if (name.startsWith('edit')) await page.getByRole('button', { name: /편집 모드/ }).click();
     if (name === 'edit') await page.locator('[data-act="cell"][data-i="0"]').click();
+    if (name === 'editDeviceGroup') await page.locator('[data-act="cell"][data-i="4"]').click(); // 타이머 칸: 접힌 기기 그룹이 펼쳐진다
+    if (name === 'editArmed') await page.getByRole('button', { name: '명령 실행' }).click();
     if (name === 'editEmpty') await page.locator('[data-act="cell"][data-i="10"]').click();
     if (name === 'editFolder') {
       await page.locator('[data-act="cell"][data-i="3"]').click();
