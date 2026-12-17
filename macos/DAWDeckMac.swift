@@ -3,6 +3,10 @@ import ApplicationServices
 import ServiceManagement
 import WebKit
 
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var statusItem: NSStatusItem!
     private let loginItem = SMAppService.mainApp
@@ -40,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     private var winLoginSettingsButton: NSButton!
     private var winLogView: NSTextView!
     private var winReposStack: NSStackView!
+    private var winReposHeight: NSLayoutConstraint!
     private var winRepoEntries: [RepoEntry] = []
 
     // 열려 있는 저장소 폴더 선택창. 하나만 연다.
@@ -227,6 +232,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         winReposStack.orientation = .vertical
         winReposStack.alignment = .leading
         winReposStack.spacing = 6
+        winReposStack.translatesAutoresizingMaskIntoConstraints = false
+
+        // 저장소가 많아도 창 밖으로 넘치지 않게 높이를 제한하고 스크롤한다.
+        let reposScroll = NSScrollView()
+        reposScroll.translatesAutoresizingMaskIntoConstraints = false
+        reposScroll.hasVerticalScroller = true
+        reposScroll.drawsBackground = false
+        reposScroll.borderType = .noBorder
+        let reposDoc = FlippedView()
+        reposDoc.translatesAutoresizingMaskIntoConstraints = false
+        reposDoc.addSubview(winReposStack)
+        reposScroll.documentView = reposDoc
+        NSLayoutConstraint.activate([
+            winReposStack.topAnchor.constraint(equalTo: reposDoc.topAnchor),
+            winReposStack.bottomAnchor.constraint(equalTo: reposDoc.bottomAnchor),
+            winReposStack.leadingAnchor.constraint(equalTo: reposDoc.leadingAnchor),
+            winReposStack.trailingAnchor.constraint(equalTo: reposDoc.trailingAnchor),
+            reposDoc.widthAnchor.constraint(equalTo: reposScroll.contentView.widthAnchor),
+        ])
+        winReposHeight = reposScroll.heightAnchor.constraint(equalToConstant: 24)
 
         let logHeader = NSTextField(labelWithString: "서버 로그")
         logHeader.font = .systemFont(ofSize: 12, weight: .medium)
@@ -254,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         contentStack.addArrangedSubview(btnRow2)
         contentStack.addArrangedSubview(loginRow)
         contentStack.addArrangedSubview(reposHeaderRow)
-        contentStack.addArrangedSubview(winReposStack)
+        contentStack.addArrangedSubview(reposScroll)
         contentStack.addArrangedSubview(logHeader)
         contentStack.addArrangedSubview(scroll)
 
@@ -264,7 +289,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             contentStack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
             contentStack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
             scroll.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
-            winReposStack.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            reposScroll.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            winReposHeight,
             scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 210),
         ])
 
@@ -645,6 +671,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
 
     private func rebuildReposSection() {
         guard let stack = winReposStack else { return }
+        // 내용 높이만큼 보이되 150pt를 넘으면 스크롤한다.
+        defer {
+            stack.layoutSubtreeIfNeeded()
+            winReposHeight.constant = min(max(stack.fittingSize.height, 24), 150)
+        }
         stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
         winRepoEntries = []
 
