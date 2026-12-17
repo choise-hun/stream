@@ -1275,7 +1275,15 @@ esac`);
   });
   const exited = once(server, 'exit');
   let pids = [];
-  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  // 좀비(종료됐지만 아직 회수되지 않음)는 살아 있는 것으로 세지 않는다.
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return process.platform !== 'linux' || !/\) Z /.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'));
+    } catch {
+      return false;
+    }
+  };
   t.after(() => {
     server.kill('SIGKILL');
     for (const pid of pids) if (alive(pid)) process.kill(pid, 'SIGKILL');

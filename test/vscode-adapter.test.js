@@ -745,10 +745,11 @@ test('E2-T6 리뷰 실행 중 같은 저장소의 AI·최신화가 거절되고 
 });
 
 const posix = { skip: process.platform === 'win32' && 'POSIX 프로세스 그룹 시험' };
+// 좀비(종료됐지만 PID 1이 아직 회수하지 않음)는 살아 있는 것으로 세지 않는다. 컨테이너의 PID 1은 늦게 회수하기도 한다.
 const isAlive = (pid) => {
   try {
     process.kill(pid, 0);
-    return true;
+    return process.platform !== 'linux' || !/\) Z /.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'));
   } catch {
     return false;
   }
