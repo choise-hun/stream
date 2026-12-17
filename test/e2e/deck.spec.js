@@ -240,7 +240,7 @@ const noRepos = { body: { ok: true, repos: [] } };
 const commandCalls = (d) => d.calls.filter((c) => c.path.startsWith('/api/v1/commands'));
 
 const REASON_CASES = [
-  ['NO_REPOS', noRepos, '저장소 없음', '쓸 수 있는 저장소가 없어요. Mac 메뉴바 → 저장소 → 저장소 추가…에서 git 폴더를 고르세요.'],
+  ['NO_REPOS', noRepos, '저장소 없음', '쓸 수 있는 저장소가 없어요. Mac 메뉴바 아이콘 → 저장소 관리…에서 + 저장소 추가…를 눌러 git 폴더를 고르세요.'],
   ['NO_REPOS', { status: 500, body: { ok: false, error: '저장소 목록 파일을 읽을 수 없어요.', code: 'STORAGE_CORRUPT' } }, '연결 안 됨', '저장소 목록 파일을 읽을 수 없어요.'],
   ['CLI_OR_SKILL_MISSING', noRepos, '도구 미설치', 'PR 리뷰에 필요한 도구(gh·AI CLI·pr-review-fix 스킬) 중 이 PC에 없는 것이 있어요. 설치한 뒤 다시 누르세요.'],
   ['CONFIG_DIR_MISSING', noRepos, 'config 없음', 'PC에 ~/config 폴더(또는 SDS_CONFIG_DIR)가 없어 실행할 수 없어요. 폴더를 준비한 뒤 다시 누르세요.'],
@@ -308,7 +308,7 @@ test('V1-E3 B6 COMMAND_UNAVAILABLE 뒤 다시 읽은 키가 비활성이면 실�
   });
   await key(page, 'r1').click();
   await expect(key(page, 'r1').locator('.key-state')).toHaveText('저장소 없음');
-  await expect(page.locator('.instruction')).toContainText('Mac 메뉴바');
+  await expect(page.locator('.instruction')).toContainText('저장소 관리');
   expect(presses(d)).toHaveLength(1);
 });
 
@@ -369,5 +369,5 @@ test('V1-E3 B8 편집 설정의 저장소 칸에 고를 저장소가 없으면 �
   await open(page, { profile: reasonProfile('vscode.sync-remote', null), commands: REASON_CMDS(), reply: reposReply(noRepos) });
   await page.getByRole('button', { name: /편집 모드/ }).click();
   await page.locator('[data-act="cell"][data-i="0"]').click();
-  await expect(page.locator('.settings .note')).toHaveText('쓸 수 있는 저장소가 없어요. Mac 메뉴바 → 저장소 → 저장소 추가…에서 git 폴더를 고르세요.');
+  await expect(page.locator('.settings .note')).toHaveText('쓸 수 있는 저장소가 없어요. Mac 메뉴바 아이콘 → 저장소 관리…에서 + 저장소 추가…를 눌러 git 폴더를 고르세요.');
 });
