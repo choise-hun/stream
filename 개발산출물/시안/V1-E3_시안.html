@@ -1,0 +1,1383 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="명세" content="V1-E3_구현명세.md">
+<title>streamdeckstyle · V1-E3 시안 — 후속 UX 개선 (a·b·c·d)</title>
+<!--
+  V1-E3 후속 UX 개선 시안 (2026-12-17)
+  - (a) 편집창 설정 패널 위치 (동작 버튼 바로 아래 vs 팝오버 vs 상단 고정)
+  - (b) 편집 중 사용 화면 비활성 덮개 (스포트라이트 덮개 vs 설정 중 잠금 덮개 vs 배너+흐림)
+  - (c) "연결 안 됨" 사유별 안내 (키 짧은 사유+상단 1줄 vs 모달 vs 토스트)
+  - (d) Mac 메뉴바 "저장소 추가…" 문구 및 목록·삭제 배치 (A안 확정 전제)
+  단일 정적 HTML 파일, 외부 CDN 없음, redo 쿨 라이트 디자인 토큰(:root)만 사용.
+-->
+<style>
+  :root {
+    --bg: #ECEEF0;
+    --surface: #F1F4F7;
+    --paper: #F1F4F7;
+    --cream: #EDF0F3;
+    --surface2: #DCE0E5;
+    --surface3: #C7CCD3;
+    --line: #C7CCD3;
+    --seam-hairline: #CBCDCF;
+    --relief-bottom-mid: #BCBFC4;
+    --shadow-ambient: rgba(24, 28, 36, .11);
+    --ink: #1D1D1F;
+    --ink-strong: #1D1D1F;
+    --text: #1D1D1F;
+    --muted: #61656C;
+    --sub: #61656C;
+    --accent: #1D1D1F;
+    --accent-ink: #F1F4F7;
+    --fill1: #E64D01;
+    --fill2: #7F93A8;
+    --fill3: #8BA1A8;
+    --good: #2F6B3A;
+    --bad: #B3261E;
+    --scrim: rgba(29, 29, 31, .44);
+    --edit-veil: rgba(29, 29, 31, .16);
+    --select-bg: rgba(127, 147, 168, .14);
+    --r-card: 0px;
+    --r-block: 3px;
+    --r-pill: 9999px;
+    --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  header.page, main { max-width: 1280px; margin: 0 auto; padding: 0 16px 56px; }
+  header.page { padding-top: 20px; padding-bottom: 0; }
+  h1 { font-size: 20px; margin: 0 0 6px; font-weight: 700; }
+  h2 { font-size: 18px; margin: 0 0 6px; font-weight: 700; }
+  h3 { font-size: 15px; margin: 0 0 8px; font-weight: 700; }
+  .how, .flow, .refs {
+    background: var(--cream);
+    border: 1px solid var(--seam-hairline);
+    border-radius: var(--r-block);
+    padding: 12px 14px;
+    margin: 10px 0 0;
+    font-size: 13px;
+  }
+  .refs ul { margin: 6px 0 0; padding-left: 18px; }
+  .refs li { margin: 3px 0; }
+  section.element { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .status {
+    display: inline-block;
+    font-size: 12px;
+    padding: 1px 9px;
+    border-radius: var(--r-pill);
+    background: var(--surface2);
+    color: var(--ink);
+    margin-left: 6px;
+    font-weight: 500;
+  }
+  .pick { margin: 8px 0 0; font-size: 13px; color: var(--sub); }
+  .pick select {
+    font: inherit;
+    padding: 4px 8px;
+    border-radius: var(--r-block);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    margin-left: 6px;
+  }
+  .cands {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .cand {
+    background: var(--surface);
+    border-radius: var(--r-block);
+    padding: 14px;
+    border: 1px solid var(--seam-hairline);
+    box-shadow: 0 1px var(--relief-bottom-mid), 0 3px 8px var(--shadow-ambient);
+    display: flex;
+    flex-direction: column;
+  }
+  .cand.recommended { border: 2px solid var(--fill1); }
+  .cand.chosen { border: 2px solid var(--ink-strong); }
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 1px 8px;
+    border-radius: var(--r-block);
+    background: var(--fill1);
+    color: var(--surface);
+    margin-left: 6px;
+  }
+  .badge.adopted { background: var(--ink-strong); color: var(--surface); }
+  .cand p, .cand li { font-size: 13px; margin: 5px 0; }
+  .cand ul { padding-left: 18px; margin: 4px 0; }
+  .lbl {
+    font-weight: 700;
+    font-size: 12px;
+    color: var(--sub);
+    margin-top: 10px;
+    display: block;
+    letter-spacing: .02em;
+  }
+  .rec-reason {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--surface2);
+    font-size: 13px;
+  }
+
+  /* ---- 미니 앱 프레임 ---- */
+  .frame {
+    width: 100%;
+    height: 310px;
+    margin: 4px 0 10px;
+    background: var(--bg);
+    border: 1px solid var(--ink);
+    border-radius: var(--r-block);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    font-size: 12px;
+  }
+  .f-bar {
+    height: 34px;
+    flex: none;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .f-title { font-weight: 700; font-size: 12px; }
+  .f-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 152px minmax(0, 1fr);
+    position: relative;
+  }
+  .f-body.full { grid-template-columns: minmax(0, 1fr); }
+  .f-side {
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    padding: 6px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .f-sec {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    margin: 4px 0 2px;
+  }
+  .f-act {
+    width: 100%;
+    text-align: left;
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 5px 7px;
+    font-size: 11.5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .f-act:hover { border-color: var(--ink); }
+  .f-act.on {
+    border-color: var(--ink);
+    background: var(--select-bg);
+    font-weight: 700;
+  }
+  .f-inline-set {
+    background: var(--cream);
+    border: 1px solid var(--ink);
+    border-radius: var(--r-block);
+    padding: 6px;
+    display: grid;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .f-inline-set label { display: grid; gap: 2px; color: var(--muted); font-size: 10.5px; }
+  .f-inline-set input, .f-inline-set select {
+    width: 100%;
+    padding: 3px 5px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 11px;
+  }
+  .f-inline-btns { display: flex; gap: 4px; margin-top: 2px; }
+  .f-btn {
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 3px 7px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .f-btn:hover { border-color: var(--ink); }
+  .f-btn.pri { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 700; }
+  .f-btn.danger { color: var(--bad); border-color: transparent; background: transparent; padding: 3px 4px; }
+  .f-btn.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+
+  .f-work {
+    position: relative;
+    padding: 8px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .f-hint {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    padding: 5px 8px;
+    font-size: 11px;
+    color: var(--ink);
+    min-height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .f-hint.bad { border-color: var(--bad); color: var(--bad); }
+  .f-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    flex: 1;
+    align-content: start;
+  }
+  .f-grid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .f-key {
+    min-height: 62px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 6px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 11px;
+    box-shadow: 0 1px var(--relief-bottom-mid);
+    position: relative;
+  }
+  .f-key strong { font-size: 11px; line-height: 1.25; }
+  .f-key .kst { font-size: 10px; color: var(--muted); }
+  .f-key.off { color: var(--muted); background: var(--cream); }
+  .f-key.off .kst { color: var(--bad); font-weight: 700; }
+  .f-key.sel {
+    border: 2px solid var(--ink);
+    background: var(--surface);
+    z-index: 3;
+    opacity: 1 !important;
+  }
+  .f-key.empty { border-style: dashed; background: transparent; box-shadow: none; color: var(--muted); }
+  .f-key.dim { opacity: .55; }
+
+  /* 팝오버·덮개·모달·토스트 */
+  .f-pop {
+    position: absolute;
+    left: 158px;
+    top: 40px;
+    width: 170px;
+    background: var(--surface);
+    border: 1px solid var(--ink);
+    border-radius: var(--r-block);
+    box-shadow: 0 2px 10px var(--shadow-ambient);
+    padding: 8px;
+    z-index: 5;
+    display: grid;
+    gap: 5px;
+    font-size: 11px;
+  }
+  .f-pop-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+  .f-veil {
+    position: absolute;
+    inset: 0;
+    background: var(--edit-veil);
+    z-index: 2;
+    pointer-events: none;
+  }
+  .f-veil.block {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    background: rgba(29, 29, 31, .24);
+  }
+  .f-veil-tag {
+    background: var(--surface);
+    border: 1px solid var(--ink);
+    border-radius: var(--r-block);
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .f-strip {
+    background: var(--surface2);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    padding: 3px 7px;
+    font-size: 10.5px;
+    font-weight: 700;
+    position: relative;
+    z-index: 3;
+  }
+  .f-modal-bg {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    display: grid;
+    place-items: center;
+    padding: 12px;
+    z-index: 6;
+  }
+  .f-modal {
+    width: 100%;
+    max-width: 260px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    padding: 10px;
+    display: grid;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .f-toast {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    background: var(--ink);
+    color: var(--surface);
+    border-radius: var(--r-block);
+    padding: 6px 10px;
+    font-size: 11px;
+    z-index: 6;
+  }
+
+  /* macOS 메뉴바 프레임 */
+  .mac-bar {
+    height: 24px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 10px;
+    gap: 10px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+  }
+  .mac-icon {
+    padding: 1px 6px;
+    border-radius: var(--r-block);
+    background: var(--ink);
+    color: var(--surface);
+    font-weight: 700;
+    cursor: pointer;
+    border: 0;
+    font-size: 10.5px;
+  }
+  .mac-stage {
+    flex: 1;
+    position: relative;
+    background: var(--cream);
+    padding: 8px;
+    overflow: hidden;
+  }
+  .mac-menu {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    width: 176px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    box-shadow: 0 2px 10px var(--shadow-ambient);
+    padding: 4px 0;
+    font-size: 11.5px;
+  }
+  .mac-sub {
+    position: absolute;
+    top: 48px;
+    right: 186px;
+    width: 158px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    box-shadow: 0 2px 10px var(--shadow-ambient);
+    padding: 4px 0;
+    font-size: 11px;
+  }
+  .mac-mi {
+    padding: 4px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    gap: 6px;
+  }
+  .mac-mi:hover:not(.dis) { background: var(--surface2); }
+  .mac-mi.on { background: var(--select-bg); font-weight: 700; }
+  .mac-mi.dis { color: var(--muted); cursor: default; font-size: 10.5px; }
+  .mac-mi.del { color: var(--bad); }
+  .mac-sep { height: 1px; background: var(--surface2); margin: 3px 0; }
+  .mac-win {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    padding: 8px;
+    display: grid;
+    gap: 6px;
+    font-size: 11px;
+  }
+  .mac-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--surface2);
+  }
+  .mono { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+  .hide { display: none !important; }
+
+  /* 예외·명세·플로우 */
+  #except, #fullflow, #spec { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .state { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .state button {
+    font: inherit;
+    font-size: 13px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    padding: 5px 11px;
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .state button[aria-pressed="true"] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--surface);
+    font-weight: 700;
+  }
+  .ex-box {
+    max-width: 560px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-block);
+    padding: 14px;
+    display: grid;
+    gap: 8px;
+  }
+  .ex-title { font-weight: 700; font-size: 14px; }
+  .ex-msg { font-size: 13px; color: var(--ink); }
+  .ex-act { font-size: 12.5px; color: var(--muted); background: var(--cream); padding: 8px 10px; border-radius: var(--r-block); border: 1px solid var(--seam-hairline); }
+  .wide { overflow-x: auto; margin-top: 10px; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--surface2); }
+  th { background: var(--surface2); font-weight: 700; }
+  .st {
+    font-size: 12px;
+    padding: 1px 8px;
+    border-radius: var(--r-pill);
+    background: var(--surface2);
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>streamdeckstyle · V1-E3 시안 — 실기기 후속 UX 개선 (a·b·c·d)</h1>
+  <div class="how">
+    <b>보는 법.</b> 네 가지 중심 요소(a·b·c·d)마다 후보 3개를 나란히 두었습니다. 프레임 안의 동작 버튼·칸·메뉴는 직접 눌러 볼 수 있어요. 주황 테두리(<code>--fill1</code>)가 <b>추천</b>입니다.
+  </div>
+  <div class="refs">
+    <b>사전 확인한 공식 문서·UX 근거 (2026-12-17 확인):</b>
+    <ul>
+      <li><b>Apple Developer Documentation — AppKit <code>NSOpenPanel</code>:</b> 폴더 전용 선택창은 <code>canChooseFiles = false</code>, <code>canChooseDirectories = true</code>, <code>allowsMultipleSelection = false</code>로 구성한다.</li>
+      <li><b>Apple Human Interface Guidelines — macOS Menus &amp; Menu Bar Extras (<code>NSStatusItem</code>):</b> 추가 입력/선택창을 여는 메뉴 항목 끝에는 말줄임표 <code>…</code>를 붙인다(예: <code>저장소 추가…</code>). 반복 형제 항목은 서브메뉴(<code>▸</code>)로 묶어 메뉴 길이를 절제한다.</li>
+      <li><b>Apple Human Interface Guidelines — Popovers / Inspectors / Sheets (iPadOS·iOS):</b> Popover는 넓은 폭(regular) 전용이며 좁은 폭(compact/iPhone)에서는 사용하지 않고 인라인 또는 시트로 전환한다.</li>
+      <li><b>Material Design 3 — Scrim Overlay:</b> 비활성 배경 위에 옅은 반투명 덮개(scrim)를 깔아 맥락은 유지하면서 "현재 상호작용 불가/수정 중"임을 명확히 알린다.</li>
+    </ul>
+  </div>
+</header>
+
+<main>
+
+<!-- ==================== (a) 설정 패널 위치 ==================== -->
+<section class="element" id="el-a" data-chosen="A">
+  <h2>정할 것 1 (a). 편집창에서 동작 버튼을 누르면 설정 패널이 어디에 열릴까? <span class="status">확인</span></h2>
+  <div class="flow"><b>문제.</b> 현재 <code>app/public/edit.js:435-441</code>은 설정 패널을 왼쪽 사이드바 맨 아래에 둔다. 아이패드·작은 창에서는 동작 버튼을 눌러도 설정이 스크롤 아래에 숨어 무반응처럼 보인다.</div>
+  <div class="pick">다시 보기:
+    <select data-for="el-a">
+      <option value="A">후보 A — 누른 동작 바로 아래 인라인 펼침 (추천)</option>
+      <option value="B">후보 B — 버튼 옆/아래 팝오버 카드</option>
+      <option value="C">후보 C — 사이드바 최상단 고정 + 동작 목록 자동 접힘</option>
+    </select>
+  </div>
+
+  <div class="cands">
+    <!-- a-A -->
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — 누른 동작 바로 아래 인라인 펼침 <span class="badge">추천</span></h3>
+      <div class="frame" data-demo="a-A">
+        <div class="f-bar"><span class="f-title">편집 · VS Code</span><span class="mono">390~1280px 동일</span></div>
+        <div class="f-body">
+          <div class="f-side">
+            <div class="f-sec">동작 (눌러 보세요)</div>
+            <button class="f-act on" data-a-inline="cmd"><span>명령 실행</span><span>▾</span></button>
+            <div class="f-inline-set" data-a-panel="cmd">
+              <b>1번 칸 · 명령 실행</b>
+              <label>버튼 이름<input value="원격 최신화"></label>
+              <label>저장소<select><option>streamdeckstyle</option></select></label>
+              <div class="f-inline-btns"><button class="f-btn">자리 바꾸기</button><button class="f-btn danger">비우기</button></div>
+            </div>
+            <button class="f-act" data-a-inline="folder"><span>폴더</span><span>▸</span></button>
+            <div class="f-inline-set hide" data-a-panel="folder">
+              <b>2번 칸 · 폴더</b>
+              <label>폴더 이름<input value="EQ 모음"></label>
+              <div class="f-inline-btns"><button class="f-btn">열기</button><button class="f-btn danger">비우기</button></div>
+            </div>
+            <button class="f-act" data-a-inline="timer"><span>타이머</span><span>▸</span></button>
+            <div class="f-inline-set hide" data-a-panel="timer">
+              <b>3번 칸 · 타이머</b>
+              <label>초<input value="60"></label>
+              <div class="f-inline-btns"><button class="f-btn">자리 바꾸기</button><button class="f-btn danger">비우기</button></div>
+            </div>
+          </div>
+          <div class="f-work">
+            <div class="f-grid">
+              <div class="f-key sel"><strong>원격 최신화</strong><span class="kst">1번 칸 선택</span></div>
+              <div class="f-key"><strong>EQ 모음</strong><span class="kst">폴더</span></div>
+              <div class="f-key empty">빈 칸</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>사이드바에서 동작 버튼을 누르면(또는 배치된 칸을 누르면) 해당 동작 항목 <b>바로 아래</b>에 설정 폼이 아코디언처럼 펼쳐집니다. 다른 동작을 누르면 이전 폼은 접히고 새 항목 아래에 열립니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>빈 칸 선택 → 동작 클릭 → 그 버튼 바로 아래 설정 펼침 → 이름·저장소 입력(자동 저장)</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>누른 손가락/커서 바로 아래에 입력칸이 열려 스크롤 없이 바로 보임</li>
+        <li>아이패드·폰(390px)에서도 격자를 가리지 않고 한 줄 흐름으로 동작</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>즉각 반응·시선 이동 최소·모바일 안전 / 설정이 열려 있는 동안 아래쪽 다른 동작 항목이 밑으로 밀림</p>
+      <p class="rec-reason"><b>추천 이유:</b> 사용자 지적("누른 버튼 바로 아래")에 정확히 맞고, Apple HIG(좁은 폭 팝오버 지양)에도 부합해 390·768·1280px 전 폭에서 깨지지 않습니다.</p>
+    </article>
+
+    <!-- a-B -->
+    <article class="cand" data-id="B">
+      <h3>후보 B — 버튼 옆/아래 팝오버 카드</h3>
+      <div class="frame" data-demo="a-B">
+        <div class="f-bar"><span class="f-title">편집 · VS Code</span><span class="mono">768px+ 팝오버</span></div>
+        <div class="f-body">
+          <div class="f-side">
+            <div class="f-sec">동작 (눌러 보세요)</div>
+            <button class="f-act on" data-a-pop="cmd"><span>명령 실행</span><span>▸</span></button>
+            <button class="f-act" data-a-pop="folder"><span>폴더</span><span>▸</span></button>
+            <button class="f-act" data-a-pop="timer"><span>타이머</span><span>▸</span></button>
+          </div>
+          <div class="f-work">
+            <div class="f-grid">
+              <div class="f-key sel"><strong>원격 최신화</strong><span class="kst">1번 칸</span></div>
+              <div class="f-key"><strong>EQ 모음</strong><span class="kst">폴더</span></div>
+              <div class="f-key empty">빈 칸</div>
+            </div>
+          </div>
+          <div class="f-pop" data-a-popbox>
+            <div class="f-pop-head"><span data-a-poptitle>1번 칸 · 명령 실행</span><button class="f-btn" data-a-popclose>✕</button></div>
+            <label>버튼 이름<input value="원격 최신화"></label>
+            <label>저장소<select><option>streamdeckstyle</option></select></label>
+            <div class="f-inline-btns"><button class="f-btn">자리 바꾸기</button><button class="f-btn danger">비우기</button></div>
+          </div>
+        </div>
+      </div>
+      <p>동작 버튼을 누르면 사이드바 바깥(오른쪽 앵커)에 떠 있는 팝오버 카드로 설정이 열립니다. 390px 폰에서는 하단 시트로 바뀝니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>동작 클릭 → 버튼 옆 팝오버 열림 → 값 수정 → 바깥 클릭 또는 ✕로 닫기</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>사이드바 목록이 아래로 밀리지 않음</li>
+        <li>팝오버가 격자 왼쪽 열 1~2칸을 가림</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>사이드바 목록 위치 고정 / 격자 일부 가림 + 390px 별도 시트 분기 및 위치 계산 복잡</p>
+    </article>
+
+    <!-- a-C -->
+    <article class="cand" data-id="C">
+      <h3>후보 C — 사이드바 최상단 고정 + 동작 목록 자동 접힘</h3>
+      <div class="frame" data-demo="a-C">
+        <div class="f-bar"><span class="f-title">편집 · VS Code</span><span class="mono">상단 고정</span></div>
+        <div class="f-body">
+          <div class="f-side">
+            <div class="f-sec">선택한 칸 설정</div>
+            <div class="f-inline-set">
+              <b data-a-ctitle>1번 칸 · 명령 실행</b>
+              <label>버튼 이름<input value="원격 최신화"></label>
+              <div class="f-inline-btns"><button class="f-btn">자리 바꾸기</button><button class="f-btn danger">비우기</button></div>
+            </div>
+            <button class="f-act" data-a-ctoggle><span>동작 목록 펼치기</span><span>▸</span></button>
+            <div class="hide" data-a-clist style="display:grid;gap:4px">
+              <button class="f-act" data-a-cpick="명령 실행">명령 실행</button>
+              <button class="f-act" data-a-cpick="폴더">폴더</button>
+              <button class="f-act" data-a-cpick="타이머">타이머</button>
+            </div>
+          </div>
+          <div class="f-work">
+            <div class="f-grid">
+              <div class="f-key sel"><strong>원격 최신화</strong><span class="kst">1번 칸</span></div>
+              <div class="f-key"><strong>EQ 모음</strong><span class="kst">폴더</span></div>
+              <div class="f-key empty">빈 칸</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>설정을 사이드바 맨 위로 올리고, 동작을 골라 배치하면 동작 목록이 자동으로 접혀 설정이 첫 화면에 고정됩니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>동작 목록 펼치기 → 동작 선택 → 목록 접힘 + 맨 위 설정 노출</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>설정 위치가 항상 사이드바 상단으로 일정</li>
+        <li>다른 동작을 연속 배치하려면 매번 목록을 다시 펼쳐야 함</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>설정 위치 예측 가능 / 누른 버튼 바로 아래가 아니고 연속 배치 시 탭 1회 증가</p>
+    </article>
+  </div>
+</section>
+
+<!-- ==================== (b) 편집 중 오버레이 ==================== -->
+<section class="element" id="el-b" data-chosen="A">
+  <h2>정할 것 2 (b). 편집 중 눌리지 않는 사용 화면 영역을 어떻게 덮을까? <span class="status">확인</span></h2>
+  <div class="flow"><b>문제.</b> 편집 모드에서는 격자 버튼을 눌러도 명령이 실행되지 않지만, 사용 모드와 시각 차이가 작아 "버튼이 안 눌린다"고 오해할 수 있다.</div>
+  <div class="pick">다시 보기:
+    <select data-for="el-b">
+      <option value="A">후보 A — 격자 옅은 회색 덮개 + 선택 칸만 선명 (추천)</option>
+      <option value="B">후보 B — 설정 열려 있을 때만 격자 잠금 덮개</option>
+      <option value="C">후보 C — 덮개 없이 상단 상태 띠 + 비선택 키 흐림</option>
+    </select>
+  </div>
+
+  <div class="cands">
+    <!-- b-A -->
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — 옅은 투명 회색 덮개 + 선택 칸만 선명 <span class="badge">추천</span></h3>
+      <div class="frame" data-demo="b-A">
+        <div class="f-bar">
+          <span class="f-title">편집 모드</span>
+          <button class="f-btn on" data-b-mode="a">편집 중 (누르면 사용 모드)</button>
+        </div>
+        <div class="f-body">
+          <div class="f-side">
+            <div class="f-sec">편집 사이드바</div>
+            <div class="f-inline-set"><b>1번 칸 설정</b><span class="mono">선택 칸만 밝게 표시</span></div>
+          </div>
+          <div class="f-work">
+            <div class="f-veil" data-b-veil="a"></div>
+            <div class="f-strip" data-b-strip="a">편집 중 — 칸을 눌러 설정 (실행 안 됨)</div>
+            <div class="f-grid">
+              <button class="f-key sel" data-b-cell="a"><strong>원격 최신화</strong><span class="kst">편집 대상</span></button>
+              <button class="f-key" data-b-cell="a"><strong>PR 리뷰</strong><span class="kst">누르면 선택</span></button>
+              <button class="f-key" data-b-cell="a"><strong>config 저장</strong><span class="kst">누르면 선택</span></button>
+              <button class="f-key empty" data-b-cell="a">빈 칸</button>
+              <button class="f-key empty" data-b-cell="a">빈 칸</button>
+              <button class="f-key empty" data-b-cell="a">빈 칸</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>편집 모드에 들어가면 사용 화면(격자 영역) 전체에 옅은 투명 회색 덮개(<code>rgba(29,29,31,.16)</code>)를 씌워 "실행 불가·수정 중"임을 바로 알립니다. 현재 선택한 칸만 덮개 위로 선명하게 올라오며, 다른 칸을 눌러 바로 대상을 바꿀 수 있습니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>편집 진입 → 격자 전체 옅은 회색 덮개 + 1줄 상태 띠 → 칸 클릭 시 해당 칸만 선명하게 전환 → 사용 모드 복귀 시 덮개 해제</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>사용 모드(밝은 바탕)와 편집 모드(옅은 회색 덮개)가 한눈에 구분됨</li>
+        <li>다른 칸 선택·자리 바꾸기가 추가 탭 없이 그대로 동작</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>모드 혼동 해소 + 연속 칸 편집 속도 유지 / 덮개 위 1줄 상태 띠가 세로 28px 차지</p>
+      <p class="rec-reason"><b>추천 이유:</b> Material Design 3 Scrim 패턴으로 비활성 맥락을 명확히 알리면서도, 편집 중 빈번한 "다른 칸 선택·자리 바꾸기" 흐름을 막지 않습니다.</p>
+    </article>
+
+    <!-- b-B -->
+    <article class="cand" data-id="B">
+      <h3>후보 B — 설정 열려 있을 때만 격자 잠금 덮개</h3>
+      <div class="frame" data-demo="b-B">
+        <div class="f-bar">
+          <span class="f-title">편집 모드</span>
+          <button class="f-btn on" data-b-lock>설정 편집 중 (덮개 켜짐)</button>
+        </div>
+        <div class="f-body">
+          <div class="f-side">
+            <div class="f-sec">편집 사이드바</div>
+            <div class="f-inline-set"><b>1번 칸 설정</b><span class="mono">완료 전 격자 잠금</span></div>
+          </div>
+          <div class="f-work">
+            <div class="f-veil block" data-b-lockveil><span class="f-veil-tag">설정 수정 중 · 여기를 누르면 닫힘</span></div>
+            <div class="f-grid">
+              <div class="f-key sel"><strong>원격 최신화</strong><span class="kst">1번 칸</span></div>
+              <div class="f-key"><strong>PR 리뷰</strong><span class="kst">2번 칸</span></div>
+              <div class="f-key"><strong>config 저장</strong><span class="kst">3번 칸</span></div>
+              <div class="f-key empty">빈 칸</div>
+              <div class="f-key empty">빈 칸</div>
+              <div class="f-key empty">빈 칸</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>사이드바에서 설정을 수정하는 동안에만 격자 전체를 반투명 회색으로 잠급니다. 덮개를 누르면 설정이 닫히고 다시 칸을 고를 수 있습니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>칸 선택 → 설정 열림 + 격자 잠금 덮개 → 덮개 클릭(설정 닫힘) → 다른 칸 선택</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>설정 중 격자 클릭이 완전히 차단됨</li>
+        <li>칸을 아직 고르지 않은 편집 첫 화면에서는 덮개가 없음</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>입력 중 오탭 방지 / 칸을 옮길 때마다 닫기 탭 1회 추가 + 편집 진입 직후엔 사용 화면과 비슷해 보임</p>
+    </article>
+
+    <!-- b-C -->
+    <article class="cand" data-id="C">
+      <h3>후보 C — 덮개 없이 상단 띠 + 비선택 키 흐림</h3>
+      <div class="frame" data-demo="b-C">
+        <div class="f-bar">
+          <span class="f-title">편집 모드</span>
+          <span class="mono">opacity .55</span>
+        </div>
+        <div class="f-body">
+          <div class="f-side">
+            <div class="f-sec">편집 사이드바</div>
+            <div class="f-inline-set"><b>1번 칸 설정</b><span class="mono">배경 덮개 없음</span></div>
+          </div>
+          <div class="f-work">
+            <div class="f-strip">편집 모드 · 버튼 실행 안 됨</div>
+            <div class="f-grid">
+              <button class="f-key sel" data-b-cell="c"><strong>원격 최신화</strong><span class="kst">선택됨</span></button>
+              <button class="f-key dim" data-b-cell="c"><strong>PR 리뷰</strong><span class="kst">비선택</span></button>
+              <button class="f-key dim" data-b-cell="c"><strong>config 저장</strong><span class="kst">비선택</span></button>
+              <button class="f-key empty dim" data-b-cell="c">빈 칸</button>
+              <button class="f-key empty dim" data-b-cell="c">빈 칸</button>
+              <button class="f-key empty dim" data-b-cell="c">빈 칸</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>배경 덮개 레이어 대신 격자 위 상태 띠와 비선택 키 흐림(<code>opacity: 0.55</code>)만으로 편집 상태를 알립니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>편집 진입 → 비선택 키 흐림 → 칸 클릭 시 해당 키만 선명하게 전환</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>바탕색은 사용 모드와 같고 키만 흐려짐</li>
+        <li>레이어 겹침이 없어 CSS가 단순함</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>구현 단순 / "연결 안 됨" 비활성 키와 흐림이 겹쳐 보여 편집 중 덮개 느낌이 약함</p>
+    </article>
+  </div>
+</section>
+
+<!-- ==================== (c) "연결 안 됨" 사유별 안내 ==================== -->
+<section class="element" id="el-c" data-chosen="A">
+  <h2>정할 것 3 (c). 버튼이 "연결 안 됨"일 때 사유와 해결 방법을 어떻게 보여 줄까? <span class="status">확인</span></h2>
+  <div class="flow"><b>문제.</b> <code>app/public/app.js:177</code>이 <code>available:false</code>면 모두 "이 PC에서 지금 쓸 수 없는 명령이에요."만 반환한다. 서버가 사유 코드(<b>저장소 미등록 · CLI/스킬 없음 · config 폴더 없음</b>)를 내려 주고, 화면이 사유별 해결 방법을 안내해야 한다.</div>
+  <div class="pick">다시 보기:
+    <select data-for="el-c">
+      <option value="A">후보 A — 키 안 짧은 사유 + 누르면 상단 1줄 해결 안내 (추천)</option>
+      <option value="B">후보 B — 키 "연결 안 됨" 유지 + 누르면 상세 점검 모달</option>
+      <option value="C">후보 C — 키 "연결 안 됨" 유지 + 누르면 3초 토스트</option>
+    </select>
+  </div>
+
+  <div class="cands">
+    <!-- c-A -->
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — 키 안 짧은 사유 + 상단 1줄 해결 안내 <span class="badge">추천</span></h3>
+      <div class="frame" data-demo="c-A">
+        <div class="f-bar"><span class="f-title">사용 · VS Code</span><span class="mono">키를 눌러 보세요</span></div>
+        <div class="f-body full">
+          <div class="f-work">
+            <div class="f-hint bad" data-c-hint="a">저장소가 등록되지 않았어요. Mac 메뉴바 → 저장소 추가…에서 폴더를 고르세요.</div>
+            <div class="f-grid">
+              <button class="f-key off" data-c-pick="a" data-reason="저장소가 등록되지 않았어요. Mac 메뉴바 → 저장소 추가…에서 폴더를 고르세요.">
+                <strong>원격 최신화</strong><span class="kst">저장소 없음</span>
+              </button>
+              <button class="f-key off" data-c-pick="a" data-reason="PR 리뷰 도구(gh·AI CLI·pr-review-fix 스킬)가 이 PC에 없어요.">
+                <strong>PR 리뷰 (Codex)</strong><span class="kst">도구 미설치</span>
+              </button>
+              <button class="f-key off" data-c-pick="a" data-reason="PC에 ~/config 폴더(또는 SDS_CONFIG_DIR)가 없어 실행할 수 없어요.">
+                <strong>config 저장</strong><span class="kst">config 없음</span>
+              </button>
+              <button class="f-key" data-c-pick="a" data-reason="">
+                <strong>터미널 열기</strong><span class="kst">사용 가능</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>키 안 상태 글자를 3가지 짧은 사유(<code>저장소 없음</code> / <code>도구 미설치</code> / <code>config 없음</code>)로 구분하고, 누르면 기존 안내 줄(<code>S.hint</code>)에 원인과 해결 행동 1줄을 남깁니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>비활성 키 확인(사유 바로 파악) → 키 탭 → 상단 안내 줄에 해결 방법 1줄 유지 → 다른 정상 키 누르면 안내 사라짐</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>누르기 전에도 4개 버튼이 왜 비활성인지 한눈에 구분됨</li>
+        <li>상단 안내가 사라지지 않아 Mac 메뉴바에서 따라 하기 쉬움</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>즉시 원인 파악·기존 <code>S.hint</code> 재사용·흐름 중단 없음 / 세부 누락 CLI 목록(예: gh 있음·codex 없음)까지는 1줄에 다 못 적음</p>
+      <p class="rec-reason"><b>추천 이유:</b> 화면 계약의 1줄 안내 원칙(<code>frontend-ux.md</code> §3-2)과 기존 <code>disabledInfo()</code> 구조에 정확히 맞고, 누르기 전부터 원인이 보입니다.</p>
+    </article>
+
+    <!-- c-B -->
+    <article class="cand" data-id="B">
+      <h3>후보 B — 키 "연결 안 됨" 유지 + 누르면 상세 모달</h3>
+      <div class="frame" data-demo="c-B">
+        <div class="f-bar"><span class="f-title">사용 · VS Code</span><span class="mono">키를 눌러 보세요</span></div>
+        <div class="f-body full">
+          <div class="f-work">
+            <div class="f-grid">
+              <button class="f-key off" data-c-modal="repo"><strong>원격 최신화</strong><span class="kst">연결 안 됨</span></button>
+              <button class="f-key off" data-c-modal="cli"><strong>PR 리뷰 (Codex)</strong><span class="kst">연결 안 됨</span></button>
+              <button class="f-key off" data-c-modal="cfg"><strong>config 저장</strong><span class="kst">연결 안 됨</span></button>
+              <button class="f-key"><strong>터미널 열기</strong><span class="kst">사용 가능</span></button>
+            </div>
+            <div class="f-modal-bg hide" data-c-mbg>
+              <div class="f-modal">
+                <div class="f-pop-head"><span data-c-mtitle>사용할 수 없는 이유</span><button class="f-btn" data-c-mclose>✕</button></div>
+                <div data-c-mbody></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>키 표면은 기존처럼 <code>연결 안 됨</code>으로 통일하고, 누르면 모달 창에 빠진 조건과 해결 단계를 자세히 보여 줍니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>비활성 키 탭 → 원인·해결 모달 열림 → 내용 확인 → ✕/Esc로 닫기</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>키 표기는 단순하지만 누르기 전엔 원인을 모름</li>
+        <li>모달 안에 빠진 항목(예: <code>gh ✓ / codex ✕</code>)을 줄 바꿔 안내 가능</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>상세 진단 정보 제공 / 사용 중 오탭 시 모달이 화면을 가리고 닫기 1회 필요</p>
+    </article>
+
+    <!-- c-C -->
+    <article class="cand" data-id="C">
+      <h3>후보 C — 키 "연결 안 됨" 유지 + 누르면 3초 토스트</h3>
+      <div class="frame" data-demo="c-C">
+        <div class="f-bar"><span class="f-title">사용 · VS Code</span><span class="mono">키를 눌러 보세요</span></div>
+        <div class="f-body full">
+          <div class="f-work">
+            <div class="f-grid">
+              <button class="f-key off" data-c-toast="저장소 없음: Mac 메뉴바 → 저장소 추가…에서 폴더를 고르세요."><strong>원격 최신화</strong><span class="kst">연결 안 됨</span></button>
+              <button class="f-key off" data-c-toast="도구 미설치: PC에 gh·AI CLI·pr-review-fix 스킬을 설치하세요."><strong>PR 리뷰 (Codex)</strong><span class="kst">연결 안 됨</span></button>
+              <button class="f-key off" data-c-toast="config 없음: PC에 ~/config 폴더를 준비하세요."><strong>config 저장</strong><span class="kst">연결 안 됨</span></button>
+              <button class="f-key"><strong>터미널 열기</strong><span class="kst">사용 가능</span></button>
+            </div>
+            <div class="f-toast hide" data-c-tbox></div>
+          </div>
+        </div>
+      </div>
+      <p>키 표면은 <code>연결 안 됨</code>을 유지하고, 눌렀을 때만 화면 아래 3초짜리 토스트로 사유를 띄웁니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>비활성 키 탭 → 하단 토스트 3초 표시 → 자동 사라짐</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>격자 레이아웃 변화가 전혀 없음</li>
+        <li>3초가 지나면 문구가 사라져 다시 눌러야 함</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>구현 최소·격자 높이 고정 / 해결 방법을 따라 하는 도중 문구가 사라지고 누르기 전엔 사유 불명</p>
+    </article>
+  </div>
+</section>
+
+<!-- ==================== (d) Mac 메뉴바 "저장소 추가…" ==================== -->
+<section class="element" id="el-d" data-chosen="A">
+  <h2>정할 것 4 (d). Mac 메뉴바 "저장소 추가…" 문구와 목록·삭제 배치 <span class="status">확인</span></h2>
+  <div class="flow"><b>확정 전제 (A안, 2026-12-17 사용자 결정).</b> Mac 메뉴바 앱(<code>macos/DAWDeckMac.swift</code>)에서 <code>NSOpenPanel</code>로 git 작업 폴더만 선택해 <code>repos.json</code>에 추가한다(기기 화면 등록 금지). 여기서는 <b>메뉴 문구와 목록·삭제 배치</b>만 고른다.</div>
+  <div class="pick">다시 보기:
+    <select data-for="el-d">
+      <option value="A">후보 A — "저장소 (N) ▸" 서브메뉴 안에 추가·목록·제거 통합 (추천)</option>
+      <option value="B">후보 B — 메인 메뉴에 "저장소 추가…" 바로 노출 + 목록 서브메뉴 분리</option>
+      <option value="C">후보 C — 메인 메뉴 "저장소 관리…" → 서버 관리 창에서 추가·제거</option>
+    </select>
+  </div>
+
+  <div class="cands">
+    <!-- d-A -->
+    <article class="cand recommended" data-id="A">
+      <h3>후보 A — <code>저장소 (N) ▸</code> 서브메뉴에 통합 <span class="badge">추천</span></h3>
+      <div class="frame" data-demo="d-A">
+        <div class="mac-bar"><span>Wi-Fi</span><button class="mac-icon">DD</button><span>12:32</span></div>
+        <div class="mac-stage">
+          <div class="mac-menu">
+            <div class="mac-mi dis">DAW Deck: 실행 중</div>
+            <div class="mac-mi">연결 코드: 482910</div>
+            <div class="mac-sep"></div>
+            <div class="mac-mi"><span>접속 주소 (2)</span><span>▸</span></div>
+            <div class="mac-mi on" data-d-toggle="subA"><span data-d-cnt="a">저장소 (2)</span><span>▸</span></div>
+            <div class="mac-sep"></div>
+            <div class="mac-mi">서버 재시작</div>
+            <div class="mac-mi">DAW Deck 종료</div>
+          </div>
+          <div class="mac-sub" data-d-sub="subA">
+            <div class="mac-mi" data-d-add="a"><b>저장소 추가…</b></div>
+            <div class="mac-sep"></div>
+            <div data-d-list="a">
+              <div class="mac-mi" data-d-repo="streamdeckstyle"><span>streamdeckstyle</span><span class="del" data-d-rm="a">제거</span></div>
+              <div class="mac-mi" data-d-repo="config"><span>config</span><span class="del" data-d-rm="a">제거</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>메인 메뉴에는 기존 <code>접속 주소 ▸</code>와 같은 형태로 <code>저장소 (N) ▸</code> 한 줄만 둡니다. 서브메뉴 맨 위에 <code>저장소 추가…</code>, 구분선 아래에 등록된 저장소 목록(각 항목 하위 메뉴에 경로 표시 + <code>목록에서 제거</code>)을 둡니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>메뉴바 아이콘 → <code>저장소 (N) ▸</code> → <code>저장소 추가…</code> → NSOpenPanel 폴더 선택 → <code>repos.json</code> 저장(실제 구현에서는 각 저장소 하위 메뉴에서 제거)</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>메인 메뉴 길이가 1줄만 늘어 기존 14개 항목이 깔끔하게 유지됨</li>
+        <li>서브메뉴에서 등록 개수·목록·추가·제거를 한곳에서 처리</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>기존 <code>접속 주소 ▸</code>와 일관된 macOS 패턴·메뉴 간결 / 추가를 누르려면 서브메뉴 1단계 진입 필요</p>
+      <p class="rec-reason"><b>추천 이유:</b> Apple HIG의 서브메뉴·말줄임표(<code>…</code>) 규칙과 기존 <code>DAWDeckMac.swift:568</code>의 <code>접속 주소</code> 서브메뉴 구조에 가장 자연스럽게 맞습니다.</p>
+    </article>
+
+    <!-- d-B -->
+    <article class="cand" data-id="B">
+      <h3>후보 B — 메인 메뉴 <code>저장소 추가…</code> + 목록 서브메뉴 분리</h3>
+      <div class="frame" data-demo="d-B">
+        <div class="mac-bar"><span>Wi-Fi</span><button class="mac-icon">DD</button><span>12:32</span></div>
+        <div class="mac-stage">
+          <div class="mac-menu">
+            <div class="mac-mi dis">DAW Deck: 실행 중</div>
+            <div class="mac-mi">접속 주소 (2) ▸</div>
+            <div class="mac-sep"></div>
+            <div class="mac-mi on" data-d-add="b"><b>저장소 추가…</b></div>
+            <div class="mac-mi" data-d-toggle="subB"><span data-d-cnt="b">등록된 저장소 (2)</span><span>▸</span></div>
+            <div class="mac-sep"></div>
+            <div class="mac-mi">서버 재시작</div>
+            <div class="mac-mi">DAW Deck 종료</div>
+          </div>
+          <div class="mac-sub" data-d-sub="subB" style="top:76px">
+            <div data-d-list="b">
+              <div class="mac-mi" data-d-repo="streamdeckstyle"><span>streamdeckstyle</span><span class="del" data-d-rm="b">제거</span></div>
+              <div class="mac-mi" data-d-repo="config"><span>config</span><span class="del" data-d-rm="b">제거</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>메인 메뉴에 <code>저장소 추가…</code>를 바로 노출해 1클릭으로 폴더 선택창을 열고, 바로 아래 <code>등록된 저장소 (N) ▸</code> 서브메뉴에서 목록 확인·제거를 합니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>메뉴바 아이콘 → <code>저장소 추가…</code>(즉시 NSOpenPanel) / 제거는 <code>등록된 저장소 ▸</code> 하위에서 실행</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>(c) 안내 문구("Mac 메뉴바 → 저장소 추가…")가 메인 메뉴에 바로 보임</li>
+        <li>메인 메뉴 항목이 2줄 늘어남</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>첫 등록 발견성 최고·1클릭 실행 / 메인 메뉴 세로 길이 증가</p>
+    </article>
+
+    <!-- d-C -->
+    <article class="cand" data-id="C">
+      <h3>후보 C — <code>저장소 관리…</code> → 서버 관리 창에서 추가·제거</h3>
+      <div class="frame" data-demo="d-C">
+        <div class="mac-bar"><span>Wi-Fi</span><button class="mac-icon">DD</button><span>12:32</span></div>
+        <div class="mac-stage">
+          <div class="mac-win">
+            <div class="f-pop-head"><span>DAW Deck — 서버 관리 · 저장소</span><button class="f-btn pri" data-d-add="c">+ 저장소 추가…</button></div>
+            <div data-d-list="c">
+              <div class="mac-row"><div><b>streamdeckstyle</b><div class="mono">~/code/streamdeckstyle</div></div><button class="f-btn danger" data-d-rm="c">제거</button></div>
+              <div class="mac-row"><div><b>config</b><div class="mono">~/config</div></div><button class="f-btn danger" data-d-rm="c">제거</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p>메뉴바에는 <code>저장소 관리…</code> 1줄만 두고, 누르면 기존 <code>서버 관리 창</code>이 열리며 그 안의 저장소 목록에서 추가·제거합니다.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>메뉴바 → <code>저장소 관리…</code> → 서버 관리 창 열림 → <code>+ 저장소 추가…</code> → NSOpenPanel</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul>
+        <li>전체 경로와 <code>repoId</code>를 한눈에 확인하고 제거 가능</li>
+        <li>메뉴바에서 바로 폴더를 고르지 못하고 창을 한 번 거쳐야 함</li>
+      </ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>경로 가독성·실수 방지 / 추가까지 단계가 늘고 서버 관리 창 레이아웃 수정 필요</p>
+    </article>
+  </div>
+</section>
+
+<!-- ==================== 예외 상태 (#except) ==================== -->
+<section id="except">
+  <h2>잘 안 될 때 보이는 화면 (예외 상태)</h2>
+  <div class="state" id="exTabs">
+    <button aria-pressed="true" data-ex="0">저장소 미등록 (c)</button>
+    <button aria-pressed="false" data-ex="1">CLI·스킬 없음 (c)</button>
+    <button aria-pressed="false" data-ex="2">config 폴더 없음 (c)</button>
+    <button aria-pressed="false" data-ex="3">git 폴더 아님 (d)</button>
+    <button aria-pressed="false" data-ex="4">이미 등록된 경로 (d)</button>
+    <button aria-pressed="false" data-ex="5">repos.json 손상 (c·d)</button>
+  </div>
+  <div class="ex-box">
+    <div class="ex-title" data-ex-title></div>
+    <div class="ex-msg" data-ex-msg></div>
+    <div class="ex-act" data-ex-act></div>
+  </div>
+</section>
+
+<!-- ==================== 전체 흐름 (#fullflow) ==================== -->
+<section id="fullflow">
+  <h2>처음부터 끝까지 이렇게 써요</h2>
+  <ol>
+    <li>사용자가 VS Code 프리셋에서 <b>원격 최신화</b> 키에 <code>저장소 없음</code> 표시를 보고 누른다 → 상단에 <code>Mac 메뉴바 → 저장소 추가…에서 폴더를 고르세요.</code>가 나온다. (c)</li>
+    <li>Mac 메뉴바에서 DAW Deck 아이콘 → <code>저장소</code> → <code>저장소 추가…</code>를 누르고 <code>NSOpenPanel</code>에서 git 작업 폴더를 고른다 → <code>repos.json</code>에 저장된다. (d)</li>
+    <li>기기 화면에서 편집 모드로 들어가면 격자에 옅은 회색 덮개가 깔려 실행되지 않음을 알린다. (b)</li>
+    <li>편집 사이드바에서 동작(또는 해당 칸)을 누르면 그 버튼 바로 아래에 설정이 열려 방금 등록한 저장소를 고르고 자동 저장된다. (a)</li>
+  </ol>
+</section>
+
+<!-- ==================== 명세 패널 (#spec) ==================== -->
+<section id="spec">
+  <h2>명세</h2>
+  <div class="wide">
+    <table>
+      <tr>
+        <th>요소</th>
+        <th>채택안(기본 선택)</th>
+        <th>차선</th>
+        <th>탈락안</th>
+        <th>이유</th>
+        <th>값</th>
+        <th>유저 플로우</th>
+        <th>상태</th>
+      </tr>
+      <tr data-el="el-a">
+        <td>1 (a). 편집 설정 패널 위치</td>
+        <td>후보 A — 누른 동작 바로 아래 인라인 펼침</td>
+        <td>—</td>
+        <td>B(팝오버), C(상단 고정)</td>
+        <td>사용자 결정 (2026-12-17)</td>
+        <td>사이드바 내부 인라인 아코디언</td>
+        <td>동작/칸 선택 → 바로 아래 설정 펼침 → 자동 저장</td>
+        <td><span class="st">확인</span></td>
+      </tr>
+      <tr data-el="el-b">
+        <td>2 (b). 편집 중 비활성 덮개</td>
+        <td>후보 A — 격자 옅은 투명 회색 덮개 + 선택 칸 선명</td>
+        <td>—</td>
+        <td>B(설정 중 잠금), C(배너+흐림)</td>
+        <td>사용자 결정 (2026-12-17)</td>
+        <td><code>rgba(29,29,31,.16)</code> + 1줄 상태 띠</td>
+        <td>편집 진입 → 덮개 표시 → 칸 선택 전환 → 사용 모드 해제</td>
+        <td><span class="st">확인</span></td>
+      </tr>
+      <tr data-el="el-c">
+        <td>3 (c). 연결 안 됨 사유 안내</td>
+        <td>후보 A — 키 짧은 사유 + 상단 1줄 해결 안내</td>
+        <td>—</td>
+        <td>B(상세 모달), C(3초 토스트)</td>
+        <td>사용자 결정 (2026-12-17)</td>
+        <td><code>NO_REPOS</code> / <code>CLI_OR_SKILL_MISSING</code> / <code>CONFIG_DIR_MISSING</code></td>
+        <td>키 사유 확인 → 탭 → 상단 해결 방법 1줄 유지</td>
+        <td><span class="st">확인</span></td>
+      </tr>
+      <tr data-el="el-d">
+        <td>4 (d). Mac 메뉴바 저장소 관리</td>
+        <td>후보 A — <code>저장소 (N) ▸</code> 서브메뉴 통합</td>
+        <td>—</td>
+        <td>B(메인 2줄 분리), C(서버 관리 창)</td>
+        <td>사용자 결정 (2026-12-17 · A안 확정 전제)</td>
+        <td><code>NSOpenPanel</code> 폴더 전용 · <code>repos.json</code> · git 폴더만</td>
+        <td>메뉴바 → 저장소 ▸ → 추가…(폴더 선택) / 하위 제거</td>
+        <td><span class="st">확인</span></td>
+      </tr>
+      <tr>
+        <td>세부 문구·간격·토큰</td>
+        <td>redo 쿨 라이트 기본값</td>
+        <td>—</td>
+        <td>—</td>
+        <td>묻지 않음</td>
+        <td><code>--bg #ECEEF0</code>, <code>--radius-block 3px</code></td>
+        <td>—</td>
+        <td><span class="st">기본값(AI)</span></td>
+      </tr>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script>
+  // ---- 채택안 다시 보기 ----
+  function mark(el, id) {
+    el.querySelectorAll('.cand').forEach(function (c) {
+      c.classList.toggle('chosen', c.dataset.id === id);
+      var old = c.querySelector('.badge.adopted');
+      if (old) old.remove();
+      if (id && c.dataset.id === el.dataset.chosen) {
+        var s = document.createElement('span');
+        s.className = 'badge adopted';
+        s.textContent = '채택';
+        c.querySelector('h3').appendChild(s);
+      }
+    });
+    var sel = el.querySelector('select[data-for]');
+    if (sel && id) sel.value = id;
+  }
+  document.querySelectorAll('section.element').forEach(function (el) {
+    mark(el, el.dataset.chosen || '');
+    var sel = el.querySelector('select[data-for]');
+    if (sel) {
+      if (!el.dataset.chosen) sel.insertAdjacentHTML('afterbegin', '<option value="" selected>(아직 고르지 않음)</option>');
+      sel.addEventListener('change', function () { mark(el, sel.value || el.dataset.chosen); });
+    }
+  });
+
+  // ---- (a) 인터랙션 ----
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-a-inline]');
+    if (btn) {
+      var box = btn.closest('[data-demo="a-A"]');
+      var key = btn.dataset.aInline;
+      box.querySelectorAll('[data-a-inline]').forEach(function (b) {
+        var on = b === btn;
+        b.classList.toggle('on', on);
+        b.lastElementChild.textContent = on ? '▾' : '▸';
+      });
+      box.querySelectorAll('[data-a-panel]').forEach(function (p) {
+        p.classList.toggle('hide', p.dataset.aPanel !== key);
+      });
+      return;
+    }
+    var pbtn = e.target.closest('[data-a-pop]');
+    if (pbtn) {
+      var boxB = pbtn.closest('[data-demo="a-B"]');
+      boxB.querySelectorAll('[data-a-pop]').forEach(function (b) { b.classList.toggle('on', b === pbtn); });
+      var pop = boxB.querySelector('[data-a-popbox]');
+      pop.classList.remove('hide');
+      boxB.querySelector('[data-a-poptitle]').textContent = '선택 칸 · ' + pbtn.firstElementChild.textContent;
+      return;
+    }
+    if (e.target.closest('[data-a-popclose]')) {
+      e.target.closest('[data-a-popbox]').classList.add('hide');
+      return;
+    }
+    var cTog = e.target.closest('[data-a-ctoggle]');
+    if (cTog) {
+      var list = cTog.closest('[data-demo="a-C"]').querySelector('[data-a-clist]');
+      var hidden = list.classList.toggle('hide');
+      cTog.firstElementChild.textContent = hidden ? '동작 목록 펼치기' : '동작 목록 접기';
+      cTog.lastElementChild.textContent = hidden ? '▸' : '▾';
+      return;
+    }
+    var cPick = e.target.closest('[data-a-cpick]');
+    if (cPick) {
+      var boxC = cPick.closest('[data-demo="a-C"]');
+      boxC.querySelector('[data-a-ctitle]').textContent = '1번 칸 · ' + cPick.dataset.aCpick;
+      boxC.querySelector('[data-a-clist]').classList.add('hide');
+      var t = boxC.querySelector('[data-a-ctoggle]');
+      t.firstElementChild.textContent = '동작 목록 펼치기';
+      t.lastElementChild.textContent = '▸';
+      return;
+    }
+
+    // ---- (b) 인터랙션 ----
+    var bMode = e.target.closest('[data-b-mode]');
+    if (bMode) {
+      var boxBA = bMode.closest('[data-demo="b-A"]');
+      var on = bMode.classList.toggle('on');
+      bMode.textContent = on ? '편집 중 (누르면 사용 모드)' : '사용 모드 (누르면 편집)';
+      boxBA.querySelector('[data-b-veil="a"]').classList.toggle('hide', !on);
+      boxBA.querySelector('[data-b-strip="a"]').classList.toggle('hide', !on);
+      return;
+    }
+    var bCell = e.target.closest('[data-b-cell]');
+    if (bCell) {
+      var kind = bCell.dataset.bCell;
+      var grid = bCell.closest('.f-grid');
+      grid.querySelectorAll('[data-b-cell]').forEach(function (k) {
+        k.classList.toggle('sel', k === bCell);
+        if (kind === 'c') k.classList.toggle('dim', k !== bCell);
+      });
+      return;
+    }
+    var bLock = e.target.closest('[data-b-lock]');
+    if (bLock) {
+      var boxBB = bLock.closest('[data-demo="b-B"]');
+      var locked = bLock.classList.toggle('on');
+      bLock.textContent = locked ? '설정 편집 중 (덮개 켜짐)' : '설정 닫힘 (덮개 꺼짐)';
+      boxBB.querySelector('[data-b-lockveil]').classList.toggle('hide', !locked);
+      return;
+    }
+    var bLockVeil = e.target.closest('[data-b-lockveil]');
+    if (bLockVeil) {
+      var boxBB2 = bLockVeil.closest('[data-demo="b-B"]');
+      bLockVeil.classList.add('hide');
+      var btnL = boxBB2.querySelector('[data-b-lock]');
+      btnL.classList.remove('on');
+      btnL.textContent = '설정 닫힘 (덮개 꺼짐)';
+      return;
+    }
+
+    // ---- (c) 인터랙션 ----
+    var cPickA = e.target.closest('[data-c-pick]');
+    if (cPickA) {
+      var hint = cPickA.closest('[data-demo="c-A"]').querySelector('[data-c-hint="a"]');
+      var msg = cPickA.dataset.reason;
+      hint.textContent = msg || '실행됨 — 터미널 열기';
+      hint.classList.toggle('bad', !!msg);
+      return;
+    }
+    var cMod = e.target.closest('[data-c-modal]');
+    if (cMod) {
+      var boxCB = cMod.closest('[data-demo="c-B"]');
+      var map = {
+        repo: ['저장소가 등록되지 않았어요', '• 등록된 저장소: 0개<br>→ Mac 메뉴바 → 저장소 추가…에서 git 폴더를 고르세요.'],
+        cli: ['PR 리뷰 도구가 없어요', '• gh: 확인 필요 · AI CLI: 없음 · SKILL.md: 없음<br>→ 이 PC에 도구와 pr-review-fix 스킬을 설치하세요.'],
+        cfg: ['config 폴더를 찾을 수 없어요', '• ~/config (SDS_CONFIG_DIR) 없음<br>→ PC에 ~/config 폴더를 준비한 뒤 다시 시도하세요.']
+      };
+      var pair = map[cMod.dataset.cModal];
+      boxCB.querySelector('[data-c-mtitle]').textContent = pair[0];
+      boxCB.querySelector('[data-c-mbody]').innerHTML = pair[1];
+      boxCB.querySelector('[data-c-mbg]').classList.remove('hide');
+      return;
+    }
+    if (e.target.closest('[data-c-mclose]')) {
+      e.target.closest('[data-c-mbg]').classList.add('hide');
+      return;
+    }
+    var cTst = e.target.closest('[data-c-toast]');
+    if (cTst) {
+      var tbox = cTst.closest('[data-demo="c-C"]').querySelector('[data-c-tbox]');
+      tbox.textContent = cTst.dataset.cToast;
+      tbox.classList.remove('hide');
+      clearTimeout(tbox._t);
+      tbox._t = setTimeout(function () { tbox.classList.add('hide'); }, 3000);
+      return;
+    }
+
+    // ---- (d) 인터랙션 ----
+    var dTog = e.target.closest('[data-d-toggle]');
+    if (dTog) {
+      var sub = dTog.closest('.frame').querySelector('[data-d-sub="' + dTog.dataset.dToggle + '"]');
+      sub.classList.toggle('hide');
+      return;
+    }
+    var dAdd = e.target.closest('[data-d-add]');
+    if (dAdd) {
+      var dk = dAdd.dataset.dAdd;
+      var frameD = dAdd.closest('.frame');
+      var listD = frameD.querySelector('[data-d-list="' + dk + '"]');
+      var idx = listD.children.length + 1;
+      var name = 'my-project-' + idx;
+      if (dk === 'c') {
+        listD.insertAdjacentHTML('beforeend', '<div class="mac-row"><div><b>' + name + '</b><div class="mono">~/code/' + name + '</div></div><button class="f-btn danger" data-d-rm="c">제거</button></div>');
+      } else {
+        listD.insertAdjacentHTML('beforeend', '<div class="mac-mi" data-d-repo="' + name + '"><span>' + name + '</span><span class="del" data-d-rm="' + dk + '">제거</span></div>');
+      }
+      var cnt = frameD.querySelector('[data-d-cnt="' + dk + '"]');
+      if (cnt) cnt.textContent = (dk === 'a' ? '저장소 (' : '등록된 저장소 (') + listD.children.length + ')';
+      return;
+    }
+    var dRm = e.target.closest('[data-d-rm]');
+    if (dRm) {
+      var rk = dRm.dataset.dRm;
+      var frameR = dRm.closest('.frame');
+      var row = dRm.closest('.mac-mi, .mac-row');
+      var listR = row.parentElement;
+      row.remove();
+      var cntR = frameR.querySelector('[data-d-cnt="' + rk + '"]');
+      if (cntR) cntR.textContent = (rk === 'a' ? '저장소 (' : '등록된 저장소 (') + listR.children.length + ')';
+      return;
+    }
+  });
+
+  // ---- 예외 상태 탭 ----
+  var exData = [
+    {
+      t: '저장소 미등록 (c — NO_REPOS)',
+      m: '키 표시: "저장소 없음" / 상단 안내: "등록된 저장소가 없어요. Mac 메뉴바 → 저장소 추가…에서 git 폴더를 고르세요."',
+      a: '검증: repos.json이 없거나 유효한 git 작업 폴더가 0개일 때, 일반 문구 대신 저장소 등록 경로를 바로 안내한다.'
+    },
+    {
+      t: 'CLI·스킬 없음 (c — CLI_OR_SKILL_MISSING)',
+      m: '키 표시: "도구 미설치" / 상단 안내: "PR 리뷰에 필요한 도구(gh·AI CLI·pr-review-fix 스킬)가 이 PC에 없어요."',
+      a: '검증: 저장소는 등록됐지만 gh·해당 AI 바이너리·SKILL.md 중 하나가 없을 때 저장소 미등록과 구분해 안내한다.'
+    },
+    {
+      t: 'config 폴더 없음 (c — CONFIG_DIR_MISSING)',
+      m: '키 표시: "config 없음" / 상단 안내: "PC에 ~/config 폴더(또는 SDS_CONFIG_DIR)가 없어 실행할 수 없어요."',
+      a: '검증: config 변경 원격 저장 또는 원격 최신화에서 configDir·bash가 없을 때 원인을 분리해 알린다.'
+    },
+    {
+      t: 'git 폴더가 아님 (d — NSOpenPanel 선택 거부)',
+      m: 'NSAlert: "git 저장소가 아니에요" — "선택한 폴더에 .git이 없어요. git 작업 폴더를 골라 주세요." [다시 고르기] [닫기]',
+      a: '검증: repos.json에 쓰지 않고 기존 목록을 보존한다. 서버의 isWorkTree() 규칙과 일치시킨다.'
+    },
+    {
+      t: '이미 등록된 경로 (d — 중복 방지)',
+      m: 'NSAlert: "이미 등록된 저장소예요" — "streamdeckstyle (~/code/streamdeckstyle)은 이미 목록에 있어요." [확인]',
+      a: '검증: 같은 표준 경로(realpath)를 중복 추가하지 않는다. 다른 경로인데 폴더명만 같으면 repoId에 -2를 붙여 허용한다.'
+    },
+    {
+      t: 'repos.json 파일 손상 (c·d — STORAGE_CORRUPT)',
+      m: 'Mac 앱 알림: "저장소 목록 파일(repos.json)을 읽을 수 없어 수정하지 않았어요. 파일을 확인한 뒤 다시 시도하세요."',
+      a: '검증: 손상된 JSON을 덮어써서 사용자 데이터를 날리지 않는다. 서버는 기존 STORAGE_CORRUPT 응답을 유지한다.'
+    }
+  ];
+  function showEx(i) {
+    document.querySelector('[data-ex-title]').textContent = exData[i].t;
+    document.querySelector('[data-ex-msg]').textContent = exData[i].m;
+    document.querySelector('[data-ex-act]').textContent = exData[i].a;
+  }
+  showEx(0);
+  document.querySelectorAll('#exTabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('#exTabs button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+      showEx(+b.dataset.ex);
+    });
+  });
+</script>
+</body>
+</html>
