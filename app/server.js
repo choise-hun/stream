@@ -12,7 +12,7 @@ const { createPairing } = require("./agent/pairing");
 const { createRegistry, createQueue } = require("./agent/execution");
 const { createInjector } = require("./agent/key-injector");
 const { createKeyRunner } = require("./agent/adapters/studio-one");
-const { createGitRunner } = require("./agent/git-runner");
+const { createGitRunner, createGroupExecFile } = require("./agent/git-runner");
 const { createAdapters } = require("./agent/adapters");
 const { createProfileStore, UUID_RE } = require("./agent/profiles");
 const { createPress, createUrlOpener } = require("./agent/press");
@@ -67,7 +67,7 @@ function createAgent(options = {}) {
   const injector = createInjector({ platform: options.platform, execFile, spawn: options.spawn, dawBundleId, dawProcess, log });
   const vscodeInjector = createInjector({ platform, execFile, dawBundleId: vscodeBundleId, targetLabel: "VS Code", log });
   const keyQueue = createQueue({ maxWaiting: MAX_WAITING });
-  const git = createGitRunner({ execFile: gitExecFile, queue: createQueue({ maxWaiting: MAX_WAITING }), now, uuid: options.uuid, log });
+  const git = createGitRunner({ execFile: gitExecFile, execManaged: options.gitExecFile || createGroupExecFile(), queue: createQueue({ maxWaiting: MAX_WAITING }), now, uuid: options.uuid, log });
   const openUrl = options.openUrl || createUrlOpener({ execFile: options.openExecFile || nodeExecFile, platform });
   const pairing = createPairing({ dataDir, now, log });
   const runKey = createKeyRunner({ injector, keyQueue, dryRun, log });
@@ -320,15 +320,26 @@ function createAgent(options = {}) {
     return { addresses: [`http://${mdns}:${port}/`, ...ips.map((ip) => `http://${ip}:${port}/`)] };
   }
 
-  return { server, issueStartupCode, describe, pairing, mappingPath, loadMapping };
+  return { server, issueStartupCode, describe, pairing, mappingPath, loadMapping, stopJobs: git.close };
 }
 
 module.exports = { createAgent };
 
 if (require.main === module) {
+  const STOP_LIMIT_MS = 3000;
   const PORT = Number(process.env.PORT || 8420);
   const dataDir = process.env.SDS_DATA_DIR || path.join(__dirname, "data");
   const agent = createAgent({ dataDir });
+  // Mac 앱의 서버 재시작·새 코드 발급·종료는 SIGTERM을 보낸다. AI는 별도 프로세스 그룹이라 여기서 멈춰야 남지 않는다.
+  let stopping = false;
+  const stop = () => {
+    if (stopping) return;
+    stopping = true;
+    agent.server.close();
+    setTimeout(() => process.exit(), STOP_LIMIT_MS);
+    agent.stopJobs().finally(() => process.exit());
+  };
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, stop);
   agent.server.listen(PORT, "0.0.0.0", () => {
     console.log(`DAW Deck 실행 중${process.env.DRY_RUN ? " (DRY_RUN: 키 입력 안 함)" : ""}`);
     console.log(`  플러그인 ${agent.loadMapping().length}개 로드 (${agent.mappingPath})`);

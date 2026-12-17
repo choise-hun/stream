@@ -57,11 +57,11 @@ Mac에 로그인할 때 앱이 자동으로 실행되면 서버가 시작되고 
 }
 ```
 
-`env.json`은 문자열 값을 가진 JSON 객체입니다. 현재 서버는 `DAW_BUNDLE_ID`, `SDS_CONFIG_DIR`, `SDS_BASH`를 사용합니다. 예를 들어 config 저장소가 다른 위치에 있으면 `{"SDS_CONFIG_DIR":"/Users/you/work/config"}`로 설정할 수 있습니다. 잘못된 JSON은 서버 관리 로그에 경고를 남기고 기존 환경으로 기동합니다.
+`env.json`은 문자열 값을 가진 JSON 객체입니다. 서버는 `DAW_BUNDLE_ID`, `SDS_CONFIG_DIR`, `SDS_BASH`와 아래 VS Code·PR 리뷰 설정을 사용합니다. 예를 들어 config 저장소가 다른 위치에 있으면 `{"SDS_CONFIG_DIR":"/Users/you/work/config"}`로 설정할 수 있습니다. 잘못된 JSON은 서버 관리 로그에 경고를 남기고 기존 환경으로 기동합니다.
 
 VS Code 프리셋의 `Git & AI` 페이지에서 편집 모드로 저장소를 지정한 뒤 최신화와 PR 리뷰 버튼을 사용할 수 있습니다. 최신화는 작업 상태와 열린 PR을 확인하고 안전할 때만 `main`을 fast-forward합니다. `단축키` 페이지는 이동·편집·터미널 키를 실행합니다.
 
-PR 리뷰는 선택한 CLI와 아래 설치 명령이 필요합니다. 검증된 후속 커밋은 권한이 있을 때 기본으로 기존 PR 브랜치에 push합니다. `env.json`에 `"SDS_PR_REVIEW_AUTO_PUSH": "0"`을 넣으면 로컬 커밋에서 멈춥니다. 앱은 `SDS_VSCODE_BUNDLE_ID`, `SDS_CODEX_BIN`, `SDS_CLAUDE_BIN`, `SDS_GEMINI_BIN`, `SDS_PR_REVIEW_AUTO_PUSH`, `SDS_AI_TIMEOUT_MS`를 전달합니다.
+PR 리뷰는 선택한 CLI와 아래 설치 명령이 필요합니다. 검증된 후속 커밋은 권한이 있을 때 기본으로 기존 PR 브랜치에 push합니다. `env.json`에 `"SDS_PR_REVIEW_AUTO_PUSH": "0"`을 넣으면 로컬 커밋에서 멈춥니다. 리뷰가 도는 동안 서버 재시작이나 새 연결 코드 발급, 앱 종료를 하면 리뷰도 중단됩니다. 앱은 `SDS_VSCODE_BUNDLE_ID`, `SDS_CODEX_BIN`, `SDS_CLAUDE_BIN`, `SDS_GEMINI_BIN`, `SDS_PR_REVIEW_AUTO_PUSH`, `SDS_AI_TIMEOUT_MS`를 전달합니다.
 
 ```bash
 bash scripts/install-pr-review-skill.sh
@@ -75,4 +75,4 @@ bash scripts/install-pr-review-skill.sh
 | 자동화 오류 `-1743` | 자동화 설정에서 DAW Deck의 System Events 제어를 허용합니다. |
 | `Bus EXCITER-104` 버튼을 눌렀을 때 밝기가 바뀜 | **시스템 설정 → 키보드 → 키보드 단축키 → 디스플레이**에서 `F14`·`F15` 배정을 확인합니다. Studio Pro 매크로와 `bindings/studio-one.json`의 해당 명령에 같은 미사용 키 조합을 지정합니다. |
 | 서버 관리 창에 `mapping.json`이 없다고 표시됨 | 기본 경로에 유효한 매핑을 준비한 뒤 **서버 재시작**을 누릅니다. 서버 관리 창에서 사용 경로와 로드한 명령 수를 확인합니다. |
-| CLI 명령을 찾을 수 없음 또는 `COMMAND_UNAVAILABLE` | 필요한 CLI가 설치돼 있고 앱이 탐색하는 경로에 있는지 확인합니다. 앱은 `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/config/bin`, 감지한 Node.js의 디렉터리를 `PATH`에 추가합니다. AI CLI 설정은 V1-E2c 적용 후 사용합니다. |
+| CLI 명령을 찾을 수 없음 또는 `COMMAND_UNAVAILABLE` | 필요한 CLI가 설치돼 있고 앱이 탐색하는 경로에 있는지 확인합니다. 앱은 `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/config/bin`, 감지한 Node.js의 디렉터리를 `PATH`에 추가합니다. 다른 위치의 CLI는 `env.json`의 `SDS_CODEX_BIN`·`SDS_CLAUDE_BIN`·`SDS_GEMINI_BIN`에 절대 경로로 적습니다. |

@@ -195,6 +195,12 @@ function createVscodeAdapter({
     return stepFail(msg);
   };
 
+  const reviewRuns = new Set(); // 대기 중이거나 실행 중인 PR 리뷰의 runId
+  const reviewRunning = () => {
+    for (const id of reviewRuns) if (git.get(id)?.status !== "running") reviewRuns.delete(id);
+    return reviewRuns.size > 0;
+  };
+
   const repoLock = (repoId) => `repo:${repoId}`;
   const repoFor = (repoId) => {
     if (typeof repoId !== "string") throw unavailable("버튼에서 저장소를 먼저 고르세요");
@@ -325,7 +331,7 @@ function createVscodeAdapter({
     const bin = aiBin(ai);
     const skill = skillPath(ai);
     const changed = "리뷰 처리 중 브랜치·커밋 또는 작업 트리가 바뀌었어요. 변경을 확인하세요";
-    return git.start(key, async (setStep) => {
+    const runId = git.start(key, async (setStep) => {
       setStep(1, "저장소와 열린 PR 확인 중");
       if (!isWorkTree(cwd)) stepFail("등록한 Git 작업 트리를 찾지 못했어요");
       await checkClean(cwd);
@@ -393,9 +399,10 @@ function createVscodeAdapter({
         const paths = files.map(literalPath);
         await run(sandbox, ["add", "-A", "--", ...paths]).catch(orFail("리뷰 수정 파일을 준비하지 못했어요"));
         const patch = path.join(temporary, "verified.patch");
-        const diff = await run(sandbox, ["diff", "--cached", "--binary", "--full-index", head, "--", ...paths]);
-        if (!diff.stdout) stepFail("커밋할 리뷰 수정 파일을 안전하게 확인하지 못했어요");
-        await fs.writeFile(patch, diff.stdout, { mode: 0o600 });
+        // 패치는 git이 파일로 직접 쓴다. 문자열로 받으면 UTF-8이 아닌 바이트가 깨지고 1MB에서 끊긴다. 사용자 diff 설정도 끈다.
+        await run(sandbox, ["diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color",
+          "--src-prefix=a/", "--dst-prefix=b/", `--output=${patch}`, head, "--", ...paths]);
+        if (!(await fs.stat(patch)).size) stepFail("커밋할 리뷰 수정 파일을 안전하게 확인하지 못했어요");
 
         await verifyPr();
         await verifyHead(head);
@@ -403,7 +410,7 @@ function createVscodeAdapter({
         await run(cwd, ["apply", "--index", "--whitespace=nowarn", "--", patch]).catch(orFail("검증한 리뷰 수정을 적용하지 못했어요"));
         await verifyHead(head);
         await run(cwd, [`--work-tree=${sandbox}`, "commit", "--only", "-m", `fix(review): PR #${pr.number} 리뷰 반영`, "--", ...paths])
-          .catch(orFail("리뷰 수정 커밋을 만들지 못했어요"));
+          .catch(orFail("리뷰 수정 커밋을 만들지 못했어요. 수정 내용은 스테이징된 채 남아 있어요"));
         commit = await headAt(cwd);
         if (!OID.test(commit) || commit === head || await gitText(cwd, "rev-parse", "HEAD^") !== head) stepFail(changed);
         await verifyHead(commit);
@@ -431,6 +438,8 @@ function createVscodeAdapter({
       }
       setStep(4, `PR #${pr.number} 리뷰 반영${allowPush ? "·push" : " 커밋"} 완료`);
     });
+    reviewRuns.add(runId);
+    return runId;
   }
 
   // ---------- config 변경 원격 저장 ----------
@@ -488,6 +497,8 @@ function createVscodeAdapter({
     if (!configReady()) throw unavailable("이 PC에서 config 폴더를 찾지 못했어요");
     const key = keyOf(SAVE, null);
     guardRunning(key);
+    // 확인 전 상태 조회는 응답을 붙잡고 같은 대기열을 기다린다. 10분까지 걸리는 리뷰 뒤에 세우지 않는다.
+    if (reviewRunning()) throw new ApiError(409, "ALREADY_RUNNING", "PR 리뷰를 처리하고 있어요. 끝난 뒤 다시 누르세요");
     const given = typeof ctx.confirmToken === "string" ? tokens.get(ctx.confirmToken) : undefined;
     if (given) tokens.delete(ctx.confirmToken); // 같은 토큰으로 상태를 두 번 조회하지 않는다.
     let state;
