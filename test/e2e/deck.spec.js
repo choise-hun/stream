@@ -333,8 +333,9 @@ test('V1-E3 B7 조회를 늦춘 채 키를 3번 눌러도 조회는 1건이고, 
   await page.locator(`[data-act="profile-switch"][data-id="${studio.id}"]`).click();
   await expect.poll(() => page.evaluate(() => S.profile.adapter)).toBe('studio-one');
   const before = commandCalls(d).length;
+  const delayedCommands = page.waitForResponse((res) => res.url().includes('/api/v1/commands') && res.request().method() === 'GET');
   release();
-  await page.waitForTimeout(300);
+  await delayedCommands;
   expect(await page.evaluate(() => [S.profile.adapter, [...S.cmds.keys()].some((c) => c.startsWith('vscode.'))])).toEqual(['studio-one', false]);
   expect(commandCalls(d).length - before).toBeLessThanOrEqual(1); // 다른 프로파일 전환 조회뿐이다
   expect(presses(d)).toHaveLength(0);
@@ -354,9 +355,10 @@ test('V1-E3 B8 편집 진입 조회 응답이 입력 중에 와도 입력값·�
   await input.click();
   await input.pressSequentially('최신화 키');
   await input.press('ArrowLeft');
+  const delayedCommands = page.waitForResponse((res) => res.url().includes('/api/v1/commands') && res.request().method() === 'GET');
   release();
+  await delayedCommands;
   await expect.poll(() => commandCalls(d).length).toBe(2);
-  await page.waitForTimeout(200);
   await expect(input).toBeFocused();
   await expect(input).toHaveValue('최신화 키');
   expect(await input.evaluate((el) => el.selectionStart)).toBe(4);
