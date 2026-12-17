@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     private var statusMenuItem: NSMenuItem!
     private var codeMenuItem: NSMenuItem!
     private var addressesMenuItem: NSMenuItem!
+    private var reposMenuItem: NSMenuItem!
     private var axMenuItem: NSMenuItem!
     private var autoMenuItem: NSMenuItem!
     private var loginMenuItem: NSMenuItem!
@@ -39,6 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     private var winLoginButton: NSButton!
     private var winLoginSettingsButton: NSButton!
     private var winLogView: NSTextView!
+
+    // 열려 있는 저장소 폴더 선택창. 하나만 연다.
+    private var repoPanel: NSOpenPanel?
 
     // Embedded local client window UI
     private var deckWindow: NSWindow!
@@ -569,6 +573,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         addressesMenuItem.submenu = NSMenu()
         menu.addItem(addressesMenuItem)
 
+        reposMenuItem = NSMenuItem(title: "저장소", action: nil, keyEquivalent: "")
+        menu.addItem(reposMenuItem)
+        rebuildReposMenu()
+
         let openBrowserItem = NSMenuItem(title: "브라우저에서 열기 (localhost:8420)", action: #selector(openInBrowser), keyEquivalent: "o")
         openBrowserItem.target = self
         menu.addItem(openBrowserItem)
@@ -603,6 +611,175 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
 
     func menuWillOpen(_ menu: NSMenu) {
         refreshLoginItemStatus()
+        rebuildReposMenu()
+    }
+
+    // MARK: - 저장소 (V1-E3 명세 §4)
+
+    private var repoStore: RepoStore {
+        RepoStore(fileURL: dataDirectoryURL.appendingPathComponent("repos.json"))
+    }
+
+    private func rebuildReposMenu() {
+        let menu = NSMenu()
+        let addItem = NSMenuItem(title: "저장소 추가…", action: #selector(addRepo), keyEquivalent: "")
+        addItem.target = self
+        menu.addItem(addItem)
+
+        do {
+            let entries = try repoStore.list()
+            reposMenuItem.title = "저장소 (\(entries.count))"
+            if !entries.isEmpty { menu.addItem(.separator()) }
+            for entry in entries {
+                let item = NSMenuItem(title: entry.problem == nil ? entry.name : "⚠️ \(entry.name)", action: nil, keyEquivalent: "")
+                item.submenu = repoSubmenu(for: entry)
+                menu.addItem(item)
+            }
+        } catch {
+            reposMenuItem.title = "저장소 (확인 필요)"
+            menu.addItem(.separator())
+            menu.addItem(disabledMenuItem("repos.json을 읽을 수 없어요"))
+        }
+        reposMenuItem.submenu = menu
+    }
+
+    private func repoSubmenu(for entry: RepoEntry) -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(disabledMenuItem(abbreviatedPath(entry.path)))
+        switch entry.problem {
+        case .folderMissing:
+            menu.addItem(disabledMenuItem("git 폴더를 찾을 수 없어요"))
+        case .invalidId:
+            menu.addItem(disabledMenuItem("저장소 ID가 겹치거나 올바르지 않아요"))
+        case nil:
+            break
+        }
+        menu.addItem(.separator())
+        let removeItem = NSMenuItem(title: "목록에서 제거", action: #selector(removeRepo(_:)), keyEquivalent: "")
+        removeItem.target = self
+        removeItem.representedObject = entry
+        menu.addItem(removeItem)
+        return menu
+    }
+
+    private func disabledMenuItem(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
+    private func abbreviatedPath(_ path: String) -> String {
+        (path as NSString).abbreviatingWithTildeInPath
+    }
+
+    @objc private func addRepo() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let repoPanel {
+            repoPanel.makeKeyAndOrderFront(nil)
+            return
+        }
+        do {
+            _ = try repoStore.list()
+        } catch {
+            showRepoError(error)
+            return
+        }
+
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = false
+        panel.prompt = "추가"
+        panel.message = "git 작업 폴더를 고르세요"
+        repoPanel = panel
+        panel.begin { [weak self] response in
+            guard let self else { return }
+            self.repoPanel = nil
+            guard response == .OK, let folder = panel.url else { return }
+            let inherited = ProcessInfo.processInfo.environment
+            let environment = inherited.merging([
+                "PATH": self.searchPath(nodePath: self.findNodeExecutable(), inherited: inherited["PATH"]),
+            ]) { _, new in new }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let status = RepoStore.gitRootStatus(of: folder, environment: environment)
+                DispatchQueue.main.async { self.finishAddingRepo(folder, status: status) }
+            }
+        }
+    }
+
+    private func finishAddingRepo(_ folder: URL, status: GitRootStatus) {
+        switch status {
+        case .root:
+            break
+        case .notGit:
+            offerAnotherRepo("git 저장소가 아니에요", "선택한 폴더에 .git이 없어요. git 작업 폴더를 골라 주세요.")
+            return
+        case .unknown(let reason):
+            appendLog("[저장소] git 확인 실패: \(reason)")
+            offerAnotherRepo("git 저장소인지 확인하지 못했어요", "이 Mac에서 git을 실행할 수 있는지 확인한 뒤 다시 시도하세요.")
+            return
+        }
+
+        do {
+            do {
+                _ = try ensureDataDirectory()
+            } catch {
+                throw RepoStoreError.writeFailed(error)
+            }
+            let entry = try repoStore.add(folder: folder)
+            rebuildReposMenu()
+            appendLog("[저장소] 추가: \(entry.name) (\(entry.repoId))")
+            showRepoAlert("저장소를 추가했어요", "기기의 편집 모드에서 버튼을 누르고 저장소로 \(entry.name)을 고르세요.")
+        } catch {
+            rebuildReposMenu()
+            showRepoError(error)
+        }
+    }
+
+    @objc private func removeRepo(_ sender: NSMenuItem) {
+        guard let entry = sender.representedObject as? RepoEntry else { return }
+        do {
+            if try repoStore.remove(repoId: entry.repoId, path: entry.path) {
+                appendLog("[저장소] 제거: \(entry.name) (\(entry.repoId))")
+            }
+            rebuildReposMenu()
+        } catch {
+            rebuildReposMenu()
+            showRepoError(error)
+        }
+    }
+
+    private func showRepoError(_ error: Error) {
+        switch error {
+        case RepoStoreError.duplicate(let entry):
+            showRepoAlert("이미 등록된 저장소예요", "\(entry.name) (\(abbreviatedPath(entry.path)))은 이미 목록에 있어요.")
+        case RepoStoreError.writeFailed(let cause):
+            appendLog("[저장소] 저장 실패: \(cause.localizedDescription)")
+            showRepoAlert("저장소 목록을 저장하지 못했어요", "기존 목록은 그대로예요. \(cause.localizedDescription)")
+        default:
+            appendLog("[저장소] 목록 읽기 실패: \(error)")
+            showRepoAlert("저장소 목록을 읽을 수 없어요", "저장소 목록 파일(repos.json)을 읽을 수 없어 수정하지 않았어요. 파일을 확인한 뒤 다시 시도하세요.")
+        }
+    }
+
+    private func showRepoAlert(_ title: String, _ message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "확인")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
+    private func offerAnotherRepo(_ title: String, _ message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "다시 고르기")
+        alert.addButton(withTitle: "닫기").keyEquivalent = "\u{1b}"
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { addRepo() }
     }
 
     private func refreshLoginItemStatus() {
@@ -719,27 +896,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         return nil
     }
 
+    private var dataDirectoryURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("DAW Deck/data", isDirectory: true)
+    }
+
     private func ensureDataDirectory() throws -> URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let dataDir = appSupport.appendingPathComponent("DAW Deck/data", isDirectory: true)
+        let dataDir = dataDirectoryURL
         try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         return dataDir
     }
 
-    private func serverEnvironment(nodePath: String, dataDir: URL) -> [String: String] {
-        var env = ProcessInfo.processInfo.environment
+    /// 서버와 저장소 확인이 같은 git을 찾도록 함께 쓴다.
+    private func searchPath(nodePath: String?, inherited: String?) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let inheritedPath = env["PATH"]?.split(separator: ":") ?? []
+        let inheritedPath = inherited?.split(separator: ":") ?? []
         let systemPath = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
         let pathEntries = [
             "/opt/homebrew/bin",
             "/usr/local/bin",
             home.appendingPathComponent(".local/bin").path,
             home.appendingPathComponent("config/bin").path,
-            URL(fileURLWithPath: nodePath).deletingLastPathComponent().path,
-        ] + (inheritedPath.isEmpty ? systemPath : inheritedPath.map(String.init))
+            nodePath.map { URL(fileURLWithPath: $0).deletingLastPathComponent().path },
+        ].compactMap { $0 } + (inheritedPath.isEmpty ? systemPath : inheritedPath.map(String.init))
         var seen = Set<String>()
-        env["PATH"] = pathEntries.filter { seen.insert($0).inserted }.joined(separator: ":")
+        return pathEntries.filter { seen.insert($0).inserted }.joined(separator: ":")
+    }
+
+    private func serverEnvironment(nodePath: String, dataDir: URL) -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = searchPath(nodePath: nodePath, inherited: env["PATH"])
 
         let settingsURL = dataDir.appendingPathComponent("env.json")
         do {
@@ -1029,8 +1215,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     }
 }
 
-let app = NSApplication.shared
-app.setActivationPolicy(.regular)
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
+@main
+enum DAWDeckApp {
+    // NSApplication.delegate는 약한 참조라 정적 저장소에서 붙잡아 둔다.
+    private static let delegate = AppDelegate()
+
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        app.delegate = delegate
+        app.run()
+    }
+}
