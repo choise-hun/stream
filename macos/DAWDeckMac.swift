@@ -693,7 +693,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         }
         let nvmDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nvm/versions/node").path
         if let versions = try? FileManager.default.contentsOfDirectory(atPath: nvmDir) {
-            for v in versions.sorted().reversed() {
+            for v in versions.sorted(by: { $0.compare($1, options: .numeric) == .orderedDescending }) {
                 let p = "\(nvmDir)/\(v)/bin/node"
                 if FileManager.default.isExecutableFile(atPath: p) {
                     return p

@@ -1234,3 +1234,89 @@ test('E2-T4 VS Code 전면 전환 실패는 대상 이름을 구분하고 실행
   assert.match(r.json.error, /대상 앱\(VS Code\)/);
   assert.equal(calls, 1);
 });
+
+// 실제 CLI와 실제 자식 프로세스. gh·codex는 임시 PATH의 가짜 스크립트이고, 리뷰 명령은 macOS 전용이라 Linux CI에서는 platform만 바꿔 띄운다.
+test('DEF-015 서버 CLI가 종료 신호를 받으면 실행 중인 AI와 그 자식을 멈추고 임시 사본을 지운다', { skip: process.platform === 'win32' && 'POSIX 신호 시험', timeout: 30000 }, async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sds-stop-')));
+  const at = (...p) => path.join(root, ...p);
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  for (const d of ['bin', 'data', 'tmp', 'home/.codex/skills/pr-review-fix']) fs.mkdirSync(at(d), { recursive: true });
+  git(root, 'init', '--bare', '-b', 'main', at('origin.git'));
+  git(root, 'clone', at('origin.git'), at('work'));
+  fs.writeFileSync(at('work', 'a.txt'), 'one\n');
+  git(at('work'), 'add', '-A');
+  git(at('work'), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'init');
+  git(at('work'), 'switch', '-c', 'topic');
+  git(at('work'), 'push', '-u', 'origin', 'topic');
+  const head = git(at('work'), 'rev-parse', 'HEAD');
+  const script = (name, body) => fs.writeFileSync(at('bin', name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  const pr = JSON.stringify({ number: 7, state: 'OPEN', headRefName: 'topic', headRefOid: head, url: 'https://github.com/o/r/pull/7' });
+  script('gh', `case "$*" in
+  auth*) ;;
+  "pr view"*) echo '${pr}' ;;
+  *'/reviews?'*) echo '[[{"commit_id":"${head}","state":"COMMENTED","body":"Check the guard"}]]' ;;
+  *graphql*) echo '[{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}]' ;;
+  *) echo '[[]]' ;;
+esac`);
+  script('codex', `sleep 60 & echo "$$ $!" > '${at('pids.tmp')}'; mv '${at('pids.tmp')}' '${at('pids')}'; wait`);
+  fs.writeFileSync(at('home/.codex/skills/pr-review-fix/SKILL.md'), 'x');
+  fs.writeFileSync(at('data/repos.json'), JSON.stringify({ repos: [{ repoId: 'r', path: at('work') }] }));
+  fs.writeFileSync(at('mapping.json'), '[]');
+  fs.writeFileSync(at('darwin.js'), "Object.defineProperty(process, 'platform', { value: 'darwin' });");
+  const probe = net.createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  probe.close();
+  await once(probe, 'close');
+  const server = spawn(process.execPath, ['--require', at('darwin.js'), path.join(__dirname, '../app/server.js')], {
+    env: { ...process.env, HOME: at('home'), TMPDIR: at('tmp'), PATH: `${at('bin')}:${process.env.PATH}`, PORT: String(port),
+      SDS_DATA_DIR: at('data'), MAPPING: at('mapping.json'), DRY_RUN: '1' },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const exited = once(server, 'exit');
+  let pids = [];
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  t.after(() => {
+    server.kill('SIGKILL');
+    for (const pid of pids) if (alive(pid)) process.kill(pid, 'SIGKILL');
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  let output = '';
+  server.stdout.on('data', (d) => { output += d; });
+  const until = async (check, what) => {
+    for (let i = 0; i < 400; i++) {
+      const value = check();
+      if (value) return value;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error(`${what}\n${output}`);
+  };
+  const code = (await until(() => /연결 코드: (\d{6})/.exec(output), '연결 코드가 나오지 않았다'))[1];
+  const base = `http://localhost:${port}`;
+  let cookie = '';
+  const api = async (method, url, body) => {
+    const r = await fetch(base + '/api/v1' + url, { method, headers: { Origin: base, Cookie: cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    cookie = r.headers.get('set-cookie')?.split(';')[0] || cookie;
+    return { status: r.status, json: await r.json() };
+  };
+  await api('POST', '/pair', { code, deviceName: 't' });
+  const { profile } = (await api('POST', '/profiles', { presetId: 'vscode-dev', name: 'x' })).json;
+  const layout = profile.layouts.phone;
+  const button = layout.pages[0].slots.find((s) => s.action.cid === 'vscode.review-pr.codex');
+  button.action.repoId = 'r';
+  const saved = await api('PUT', `/profiles/${profile.id}/layouts/phone`, { baseRevision: layout.revision, layout });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  const pressed = await api('POST', '/press', { profileId: profile.id, device: 'phone', buttonId: button.id, revision: saved.json.revision, requestId: reqUuid(1) });
+  assert.equal(pressed.status, 202, JSON.stringify(pressed.json));
+  await until(() => fs.existsSync(at('pids')), 'AI가 시작되지 않았다');
+  pids = fs.readFileSync(at('pids'), 'utf8').trim().split(' ').map(Number);
+  assert.deepEqual(pids.map(alive), [true, true]);
+
+  const begun = Date.now();
+  server.kill('SIGTERM');
+  await exited;
+  assert.ok(Date.now() - begun < 5000, '종료가 늘어지지 않는다');
+  await until(() => !pids.some(alive), 'AI 프로세스가 남았다');
+  assert.deepEqual(fs.readdirSync(at('tmp')).filter((f) => f.startsWith('sds-pr-review-')), []);
+  assert.equal(git(at('work'), 'status', '--porcelain'), '');
+});

@@ -4,13 +4,14 @@
 const crypto = require("crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const { ApiError } = require("./http-guard");
 
 const STEP_TIMEOUT_MS = 60000;
 const TERMINATION_GRACE_MS = 1000;
 const RUN_KEEP_MS = 10 * 60 * 1000;
 const MAX_WAITING = 20;
+const OUTPUT_KEEP = 1024 * 1024;
 
 // 실행 중 한 단계의 실패. 안내 문장(message)은 고정 문구만 쓰고 git의 출력은 로그에만 남긴다.
 class StepError extends Error {
@@ -20,11 +21,53 @@ class StepError extends Error {
   }
 }
 
-function createGitRunner({ execFile, queue, now = Date.now, uuid = crypto.randomUUID, log = console, env = process.env }) {
+// 오래 도는 AI CLI용 execFile. 인자 배열로 셸 없이 띄우고, 자식을 새 프로세스 그룹에 둬서
+// kill과 종료 뒤 정리가 AI가 띄운 시험·서버 같은 손자까지 닿게 한다(POSIX 전용). 출력은 끝부분만 남기고 양 때문에 끊지 않는다.
+function createGroupExecFile() {
+  return (file, args, { cwd, env }, callback) => {
+    const child = spawn(file, args, { cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "", done = false, drain;
+    const finish = (error) => {
+      if (done) return;
+      done = true;
+      clearTimeout(drain);
+      callback(error, stdout, "");
+    };
+    const killGroup = (signal) => {
+      if (!child.pid) return;
+      try {
+        process.kill(-child.pid, signal);
+      } catch {
+        // 그룹에 남은 프로세스가 없다.
+      }
+    };
+    child.stdin.on("error", () => {}); // 자식이 먼저 닫은 파이프
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { stdout = (stdout + chunk).slice(-OUTPUT_KEEP); });
+    child.stderr.resume();
+    child.on("error", finish);
+    child.on("exit", (code, signal) => {
+      const error = code === 0 ? null : Object.assign(new Error("명령이 실패했어요"), { code, signal });
+      killGroup("SIGKILL");
+      child.on("close", () => finish(error));
+      // 그룹을 벗어난 프로세스가 파이프를 쥐고 있어도 끝낸다.
+      drain = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(error);
+      }, TERMINATION_GRACE_MS);
+    });
+    return { stdin: child.stdin, kill: killGroup };
+  };
+}
+
+// execManaged: timeoutMs를 준 단계(AI CLI)를 실행하는 execFile 모양의 함수.
+function createGitRunner({ execFile, execManaged = execFile, queue, now = Date.now, uuid = crypto.randomUUID, log = console, env = process.env }) {
   const runs = new Map(); // id -> run
   const finishedAt = new Map(); // id -> 끝난 시각
   const active = new Map(); // key -> runId (대기 중이거나 실행 중)
   const interruptible = new Set();
+  const pending = new Set(); // 끝나지 않은 실행의 Promise
   const stopped = () => new StepError("서버가 종료되어 작업을 멈췄어요");
   let closed = false;
 
@@ -63,7 +106,7 @@ function createGitRunner({ execFile, queue, now = Date.now, uuid = crypto.random
         escalation.unref?.();
       };
 
-      child = execFile(file, args, {
+      child = (managed ? execManaged : execFile)(file, args, {
         cwd,
         env: { ...env, GIT_TERMINAL_PROMPT: "0" },
         timeout: managed ? 0 : STEP_TIMEOUT_MS,
@@ -93,9 +136,11 @@ function createGitRunner({ execFile, queue, now = Date.now, uuid = crypto.random
     });
   }
 
+  // 새 단계를 막고 AI를 멈춘다. 돌려주는 Promise는 실행 중이던 작업의 정리(임시 사본 삭제)까지 끝나면 풀린다.
   function close() {
     closed = true;
     for (const interrupt of interruptible) interrupt(stopped());
+    return Promise.all(pending);
   }
 
   function purge() {
@@ -131,7 +176,7 @@ function createGitRunner({ execFile, queue, now = Date.now, uuid = crypto.random
       run.step = step;
       run.message = message;
     };
-    queue.enqueue(async () => {
+    const settled = queue.enqueue(async () => {
       if (closed) throw stopped();
       await work(setStep);
     }).then(() => {
@@ -144,7 +189,9 @@ function createGitRunner({ execFile, queue, now = Date.now, uuid = crypto.random
     }).finally(() => {
       active.delete(key);
       finishedAt.set(run.id, now());
+      pending.delete(settled);
     });
+    pending.add(settled);
     return run.id;
   }
 
@@ -154,4 +201,4 @@ function createGitRunner({ execFile, queue, now = Date.now, uuid = crypto.random
   return { exec, start, finished, inQueue, isActive, isWorkTree, close, get: (id) => { purge(); return runs.get(id) || null; } };
 }
 
-module.exports = { createGitRunner, StepError, STEP_TIMEOUT_MS, MAX_WAITING };
+module.exports = { createGitRunner, createGroupExecFile, StepError, STEP_TIMEOUT_MS, MAX_WAITING };

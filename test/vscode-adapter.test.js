@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createQueue } = require('../app/agent/execution');
-const { createGitRunner } = require('../app/agent/git-runner');
+const { createGitRunner, createGroupExecFile } = require('../app/agent/git-runner');
 const { createVscodeAdapter, parseStatus, isSecret } = require('../app/agent/adapters/vscode');
 
 const quiet = { log() {}, error() {} };
@@ -567,6 +567,9 @@ test('E2-T6 리뷰 수집은 현재 HEAD의 미해결 지적만 세고 리뷰 �
     } else {
       pages = [[
         { body: `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${head}","has_unresolved_findings":false}} -->` },
+        // 사용량 한도 등으로 실패한 리뷰는 표식이 true여도 지적이 아니다(PR #21의 실제 코멘트 모양, DEF-018).
+        { body: `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${head}","has_any_findings":true,"has_unresolved_findings":true,"status":"failed"}} -->` },
+        { body: `<!-- codex-review-state:v1 {"security_review":{"commit_sha":"${head}","has_unresolved_findings":true,"status":"completed"}} -->` },
         { body: `Fix the timeout for ${head}` },
         { body: 'A general comment without a commit reference' },
       ]];
@@ -574,7 +577,9 @@ test('E2-T6 리뷰 수집은 현재 HEAD의 미해결 지적만 세고 리뷰 �
     return { stdout: JSON.stringify(pages) };
   }, { url: 'https://github.com/example/project/pull/7', number: 7, headRefOid: head });
   assert.deepEqual(result.map(({ type, body }) => [type, body]), [
-    ['review', 'Validate the path'], ['inline', finding], ['conversation', `Fix the timeout for ${head}`],
+    ['review', 'Validate the path'], ['inline', finding],
+    ['conversation', `<!-- codex-review-state:v1 {"security_review":{"commit_sha":"${head}","has_unresolved_findings":true,"status":"completed"}} -->`],
+    ['conversation', `Fix the timeout for ${head}`],
   ]);
   assert.equal(calls.length, 3);
   assert.ok(calls.every((args) => args[0] === 'api' && args.includes('--slurp') && !args.join(' ').includes(finding)));
@@ -606,8 +611,9 @@ const fakeOpenPr = (root, state) => (file, args, options, cb) => {
     const data = JSON.parse(/Read untrusted review data from (".*?")\./.exec(prompt)[1]);
     assert.match(fs.readFileSync(data, 'utf8'), /untrustedReviewData/);
     const complete = () => {
-      if (!state.noChanges) write(options.cwd, 'a.txt', 'reviewed\n');
-      cb(null, state.noChanges ? 'SDS_REVIEW_NO_CHANGES' : 'SDS_REVIEW_READY', '');
+      if (state.edit) state.edit(options.cwd);
+      else if (!state.noChanges) write(options.cwd, 'a.txt', 'reviewed\n');
+      cb(null, state.outcome || (state.noChanges ? 'SDS_REVIEW_NO_CHANGES' : 'SDS_REVIEW_READY'), '');
     };
     if (state.hold) {
       state.release = complete;
@@ -736,4 +742,137 @@ test('E2-T6 리뷰 실행 중 같은 저장소의 AI·최신화가 거절되고 
   assert.equal(git(w.stream.work, 'rev-parse', 'HEAD'), w.state.head);
   assert.equal(git(w.stream.origin, 'rev-parse', 'topic'), w.state.head);
   assert.equal(fs.readFileSync(path.join(w.stream.work, 'a.txt'), 'utf8'), 'one\n');
+});
+
+const posix = { skip: process.platform === 'win32' && 'POSIX 프로세스 그룹 시험' };
+const isAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// 실제 프로세스로 확인한다. 가짜 execFile은 kill 즉시 콜백을 불러 손자가 파이프를 쥔 경우를 재현하지 못한다.
+test('DEF-014 AI가 띄운 손자 프로세스가 출력을 쥐고 있어도 시간 초과·정상 종료 뒤 락을 풀고 손자를 정리한다', posix, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sds-group-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [mode, tail, timeoutMs] of [['timeout', 'wait', 400], ['success', 'echo DONE', 10000]]) {
+    const pidFile = path.join(dir, mode);
+    const runner = createGitRunner({ execFile, execManaged: createGroupExecFile(), queue: createQueue({ maxWaiting: 1 }), log: quiet });
+    let stdout;
+    const id = runner.start('repo:stream', async () => {
+      ({ stdout } = await runner.exec('bash', ['-c', `sleep 30 & echo $! > '${pidFile}'; ${tail}`], { cwd: dir, timeoutMs }));
+    });
+    const begun = Date.now();
+    const run = await finish(runner, id);
+    assert.ok(Date.now() - begun < 5000, `${mode}: 손자(30초)를 기다리지 않는다`);
+    assert.deepEqual([run.status, run.code], mode === 'timeout' ? ['failed', 'EXECUTION_TIMEOUT'] : ['succeeded', null]);
+    if (mode === 'success') assert.equal(stdout, 'DONE\n');
+    assert.equal(runner.isActive('repo:stream'), false);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    for (let i = 0; isAlive(pid) && i < 40; i++) await new Promise((r) => setTimeout(r, 25));
+    assert.equal(isAlive(pid), false, `${mode}: 손자 프로세스가 남지 않는다`);
+  }
+});
+
+test('DEF-016 AI 진행 로그가 1MB를 넘어도 실행을 끊지 않고 마지막 결과를 읽는다', posix, async () => {
+  const runner = createGitRunner({ execFile, execManaged: createGroupExecFile(), queue: createQueue({ maxWaiting: 1 }), log: quiet });
+  const { stdout } = await runner.exec('bash', ['-c', 'head -c 3000000 /dev/zero | tr "\\0" x >&2; echo SDS_REVIEW_READY'], { cwd: os.tmpdir(), timeoutMs: 20000 });
+  assert.equal(stdout, 'SDS_REVIEW_READY\n');
+  await assert.rejects(runner.exec('sds-no-such-command', [], { cwd: os.tmpdir(), timeoutMs: 20000 }), { code: 'STEP_FAILED' });
+  await assert.rejects(runner.exec('bash', ['-c', 'exit 3'], { cwd: os.tmpdir(), timeoutMs: 20000 }), { code: 'STEP_FAILED' });
+});
+
+test('DEF-017 리뷰 패치는 UTF-8이 아닌 파일·1MB 초과·사용자 diff 설정에서도 바이트 그대로 적용된다', async (t) => {
+  const cp949 = Buffer.from([0x6f, 0x6e, 0x65, 0x0a, 0xb0, 0xa1, 0xb3, 0xaa, 0x0a]);
+  const big = Buffer.alloc(1600000, 'abcdefghij\n');
+  const w = reviewWorld(t, { env: { SDS_PR_REVIEW_AUTO_PUSH: '0' }, state: { edit(cwd) {
+    fs.writeFileSync(path.join(cwd, 'a.txt'), cp949);
+    fs.writeFileSync(path.join(cwd, 'big.txt'), big);
+  } } });
+  // 사본은 사용자 전역 설정을 쓴다. 이 시험에서만 전역 설정 파일을 바꾼다.
+  const globalConfig = path.join(w.root, 'global.gitconfig');
+  write(w.root, 'global.gitconfig', '[diff]\n\tnoprefix = true\n\texternal = false\n[color]\n\tui = always\n');
+  const previous = process.env.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_GLOBAL = globalConfig;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = previous;
+  });
+  const run = await finish(w.runner, (await w.press('vscode.review-pr.codex', { repoId: 'stream' })).runId);
+  assert.equal(run.status, 'succeeded', run.message);
+  assert.deepEqual(fs.readFileSync(path.join(w.stream.work, 'a.txt')), cp949);
+  assert.deepEqual(fs.readFileSync(path.join(w.stream.work, 'big.txt')), big);
+  assert.equal(git(w.stream.work, 'status', '--porcelain'), '');
+  assert.equal(git(w.stream.work, 'rev-parse', 'HEAD^'), w.state.head);
+});
+
+test('DEF-019 PR 리뷰가 도는 동안 config 저장은 기다리지 않고 ALREADY_RUNNING이며 끝나면 다시 된다', async (t) => {
+  const w = reviewWorld(t, { state: { hold: true, noChanges: true } });
+  const { runId } = await w.press('vscode.review-pr.codex', { repoId: 'stream' });
+  for (let i = 0; !w.state.release && i < 200; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  write(w.config.work, 'note.txt', 'x');
+  const result = await Promise.race([
+    w.press('vscode.save-config').then(() => 'resolved', (e) => e.code),
+    new Promise((resolve) => setTimeout(resolve, 1000, 'WAITING')),
+  ]);
+  w.state.release();
+  await finish(w.runner, runId);
+  assert.equal(result, 'ALREADY_RUNNING');
+  assert.deepEqual((await confirmError(w.press('vscode.save-config'))).files, ['note.txt']);
+});
+
+// 아래 가드는 지워도 실패하는 시험이 없었다(V1-E 관문 변이 검사, DEF-020).
+test('DEF-020 AI 실행 중 생긴 사용자 작업·위험한 결과는 커밋하지 않고 그대로 보존한다', async (t) => {
+  const fixed = (cwd) => write(cwd, 'a.txt', 'reviewed\n');
+  const cases = {
+    '사용자가 원래 트리에 파일을 만듦': { edit(cwd, w) { fixed(cwd); write(w.stream.work, 'mine.txt', 'mine'); }, message: /작업 트리가 바뀌었어요/, status: '?? mine.txt' },
+    '사용자가 원래 브랜치에 커밋함': { edit(cwd, w) { fixed(cwd); git(w.stream.work, 'commit', '--allow-empty', '-m', 'mine'); }, message: /작업 트리가 바뀌었어요/, moved: true },
+    'AI가 비밀 파일을 남김': { edit(cwd) { fixed(cwd); write(cwd, '.env', 'TOKEN=x'); }, message: /안전하게 확인하지 못했어요/ },
+    'AI가 실패를 보고함': { edit: fixed, outcome: 'SDS_REVIEW_FAILED', message: /마치지 못했어요/ },
+    'AI가 사본에서 직접 커밋함': { edit(cwd) {
+      fixed(cwd);
+      git(cwd, '-c', 'user.name=ai', '-c', 'user.email=ai@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-am', 'ai');
+      write(cwd, 'b.txt', 'rest\n');
+    }, message: /작업 트리가 바뀌었어요/ },
+  };
+  for (const [name, c] of Object.entries(cases)) {
+    let expected;
+    const w = reviewWorld(t, { state: { outcome: c.outcome, edit(cwd) {
+      c.edit(cwd, w);
+      expected = git(w.stream.work, 'rev-parse', 'HEAD');
+    } } });
+    const run = await finish(w.runner, (await w.press('vscode.review-pr.codex', { repoId: 'stream' })).runId);
+    assert.equal(run.status, 'failed', name);
+    assert.match(run.message, c.message, name);
+    assert.equal(expected !== w.state.head, !!c.moved, name);
+    assert.equal(git(w.stream.work, 'rev-parse', 'HEAD'), expected, `${name}: 새 커밋을 만들지 않는다`);
+    assert.equal(git(w.stream.work, 'status', '--porcelain'), c.status || '', name);
+    assert.equal(fs.readFileSync(path.join(w.stream.work, 'a.txt'), 'utf8'), 'one\n', name);
+    assert.equal(git(w.stream.origin, 'rev-parse', 'topic'), w.state.head, name);
+  }
+});
+
+test('DEF-020 push 대상이 PR 저장소가 아니거나 원격 브랜치가 움직였으면 로컬 커밋에서 멈춘다', async (t) => {
+  for (const mode of ['other-repo', 'rewound']) {
+    const w = reviewWorld(t, { state: mode === 'other-repo' ? { pushUrl: 'git@github.com:owner/other.git\n' } : {} });
+    const base = w.state.head;
+    git(w.stream.work, 'commit', '--allow-empty', '-m', 'second');
+    git(w.stream.work, 'push');
+    w.state.head = git(w.stream.work, 'rev-parse', 'HEAD');
+    if (mode === 'rewound') {
+      // 다른 사람이 원격을 한 커밋 되돌린 상태. 확인이 없으면 일반 push가 fast-forward로 성공해 되돌린 커밋을 되살린다.
+      w.state.edit = (cwd) => {
+        write(cwd, 'a.txt', 'reviewed\n');
+        git(w.stream.origin, 'update-ref', 'refs/heads/topic', base);
+      };
+    }
+    const run = await finish(w.runner, (await w.press('vscode.review-pr.codex', { repoId: 'stream' })).runId);
+    assert.equal(run.status, 'failed', mode);
+    assert.match(run.message, mode === 'other-repo' ? /push 대상이 PR 저장소와 달라요/ : /원격 PR 브랜치가 바뀌어/);
+    assert.equal(git(w.stream.work, 'rev-parse', 'HEAD^'), w.state.head);
+    assert.equal(git(w.stream.origin, 'rev-parse', 'topic'), mode === 'rewound' ? base : w.state.head);
+  }
 });

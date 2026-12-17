@@ -32,7 +32,8 @@ function issueFinding(body, head) {
   if (summary) {
     const state = JSON.parse(summary[1]);
     return [state.code_review, state.security_review].some(
-      (review) => review?.commit_sha === head && review.has_unresolved_findings === true,
+      // 실패한 리뷰(사용량 한도 등)도 표식은 true로 온다. 지적이 아니다.
+      (review) => review?.commit_sha === head && review.status !== "failed" && review.has_unresolved_findings === true,
     );
   }
   // PR conversation comments have no GitHub commit metadata. Require an explicit link to this HEAD.
