@@ -38,4 +38,6 @@
 
 ## 4. PR · CI · 리뷰 확인
 
-- PR 및 CI·리뷰 확인 결과는 게시 후 갱신 예정.
+- **PR:** [PR #25](https://github.com/choise-hun/stream/pull/25) (`feat/v1-e3a-mac-repos` → `main`)
+- **CI (Ubuntu):** 커밋 `fcd2def` 기준 체크 20개 통과(대기 0·실패 0). `test/repo-store.test.js`(A1~A8)는 macOS 전용이므로 CI에서 건너뛰며 §2의 Mac 로컬 결과로 검증했다.
+- **리뷰 판정:** `chatgpt-codex-connector[bot]` 자동 리뷰 완료(`has_any_findings: false`, 미해결 리뷰 스레드 없음).
