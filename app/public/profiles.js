@@ -39,7 +39,7 @@ async function activateProfile(next, seq, modal = null) {
   if (!lay) { S.hint = "이 프로파일에는 이 기기 종류의 배치가 없어요."; render(); return false; }
   // 요청이 느리던 사이 편집이 생겼으면 교체하지 않는다. 이 검사와 교체 사이에는 await가 없다.
   if (S.save.dirty || S.save.inflight) { S.hint = "편집 중이라 전환을 취소했어요. 저장된 뒤 다시 고르세요."; render(); return false; }
-  stopAllTimers(); S.profile = next; S.layout = lay; Object.assign(S, cm);
+  stopAllTimers(); S.profile = next; S.layout = lay; S.cmds = cm.cmds; S.repos = cm.repos; S.reposError = cm.reposError;
   localStorage.setItem(PROFILE_KEY, next.id);
   S.pageId = lay.pages[0]?.id || null; S.folderId = null; S.sw = {}; S.run = {}; S.hint = ""; resetEdit(true);
   render();

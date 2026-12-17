@@ -2,7 +2,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { mockApp } = require('./support/mock-app');
-const { deckRoutes, profileOf, PID } = require('./support/deck-mock');
+const { deckRoutes, profileOf, PID, uuidN } = require('./support/deck-mock');
 
 async function open(page, o) {
   const d = deckRoutes(o);
@@ -224,4 +224,150 @@ test('모드 전환 1회: 펼치기 → 접기, 편집에서는 키를 실행하
   await expect(page.locator('.palette')).toHaveCount(0);
   await key(page, 'b1').click({ force: true });
   await expect(key(page, 'b1').locator('.key-state')).toHaveText('실행됨');
+});
+
+// ---------- V1-E3b: 연결 안 됨 사유 ----------
+const REASON_CMDS = (over = {}) => [
+  { cid: 'vscode.sync-remote', adapter: 'vscode', name: '원격 기준으로 최신화', vendor: '', format: '', available: false, reason: 'NO_REPOS', needsConfirm: false, needsRepo: true, ...over },
+];
+const reasonProfile = (cid = 'vscode.sync-remote', repoId = 'config') => {
+  const p = profileOf({ adapter: 'vscode', name: 'VS Code', pages: 1 });
+  for (const d of ['phone', 'tablet', 'desktop']) p.layouts[d].pages[0].slots = [{ id: 'r1', label: '', action: { type: 'command', cid, repoId } }];
+  return p;
+};
+const reposReply = (reply) => ({ method, path }) => (method === 'GET' && path === '/api/v1/repos' ? reply : undefined);
+const noRepos = { body: { ok: true, repos: [] } };
+const commandCalls = (d) => d.calls.filter((c) => c.path.startsWith('/api/v1/commands'));
+
+const REASON_CASES = [
+  ['NO_REPOS', noRepos, '저장소 없음', '쓸 수 있는 저장소가 없어요. Mac 메뉴바 → 저장소 → 저장소 추가…에서 git 폴더를 고르세요.'],
+  ['NO_REPOS', { status: 500, body: { ok: false, error: '저장소 목록 파일을 읽을 수 없어요.', code: 'STORAGE_CORRUPT' } }, '연결 안 됨', '저장소 목록 파일을 읽을 수 없어요.'],
+  ['CLI_OR_SKILL_MISSING', noRepos, '도구 미설치', 'PR 리뷰에 필요한 도구(gh·AI CLI·pr-review-fix 스킬) 중 이 PC에 없는 것이 있어요. 설치한 뒤 다시 누르세요.'],
+  ['CONFIG_DIR_MISSING', noRepos, 'config 없음', 'PC에 ~/config 폴더(또는 SDS_CONFIG_DIR)가 없어 실행할 수 없어요. 폴더를 준비한 뒤 다시 누르세요.'],
+  [null, noRepos, '연결 안 됨', '이 PC에서 지금 쓸 수 없는 명령이에요.'],
+  ['SOMETHING_NEW', noRepos, '연결 안 됨', '이 PC에서 지금 쓸 수 없는 명령이에요.'],
+];
+for (const [reason, repos, text, hint] of REASON_CASES) {
+  test(`V1-E3 B5 사유 ${reason} (${repos.status || 200}) → 키 문구·안내, 요청 0건`, async ({ page }) => {
+    const d = await open(page, { profile: reasonProfile(), commands: REASON_CMDS({ reason }), reply: reposReply(repos) });
+    await expect(key(page, 'r1').locator('.key-state')).toHaveText(text);
+    await key(page, 'r1').click({ force: true });
+    await expect(page.locator('.instruction')).toHaveText(hint);
+    expect(presses(d)).toHaveLength(0);
+  });
+}
+
+test('V1-E3 B5 reason 필드가 없는 응답(다른 어댑터)은 기존 일반 문구다', async ({ page }) => {
+  const cmds = REASON_CMDS(); delete cmds[0].reason;
+  await open(page, { profile: reasonProfile(), commands: cmds });
+  await expect(key(page, 'r1').locator('.key-state')).toHaveText('연결 안 됨');
+});
+
+test('V1-E3 B5 저장소를 등록했지만 버튼에서 고르지 않았으면 저장소 미선택이다', async ({ page }) => {
+  await open(page, { profile: reasonProfile('vscode.sync-remote', null), commands: REASON_CMDS({ available: true, reason: null }) });
+  await expect(key(page, 'r1').locator('.key-state')).toHaveText('저장소 미선택');
+  await key(page, 'r1').click({ force: true });
+  await expect(page.locator('.instruction')).toHaveText('편집 모드에서 이 버튼의 저장소를 고르세요.');
+});
+
+test('V1-E3 B6 저장소 없음 키를 누르면 다시 읽어 풀린 키로 안내가 바뀌지만 자동 실행하지 않는다', async ({ page }) => {
+  const d = await open(page, {
+    profile: reasonProfile(),
+    reply: ({ method, path, n }) => {
+      if (method === 'GET' && path === '/api/v1/commands') return { body: { ok: true, commands: REASON_CMDS(n >= 2 ? { available: true, reason: null } : {}) } };
+    },
+  });
+  await expect(key(page, 'r1').locator('.key-state')).toHaveText('저장소 없음');
+  await key(page, 'r1').click({ force: true });
+  await expect(page.locator('.instruction')).toHaveText('이제 쓸 수 있어요. 다시 누르세요.');
+  await expect(key(page, 'r1')).not.toHaveAttribute('aria-disabled', 'true');
+  expect(presses(d)).toHaveLength(0);
+  await key(page, 'r1').click();
+  await expect.poll(() => presses(d).length).toBe(1);
+});
+
+test('V1-E3 B6 다시 읽어도 사유가 같으면 안내는 그대로, 사유가 바뀌면 새 사유로 바뀐다', async ({ page }) => {
+  await open(page, {
+    profile: reasonProfile(),
+    reply: ({ method, path, n }) => {
+      if (method === 'GET' && path === '/api/v1/commands') return { body: { ok: true, commands: REASON_CMDS(n >= 2 ? { reason: 'CONFIG_DIR_MISSING' } : {}) } };
+    },
+  });
+  await key(page, 'r1').click({ force: true });
+  await expect(page.locator('.instruction')).toContainText('~/config 폴더');
+  await expect(key(page, 'r1').locator('.key-state')).toHaveText('config 없음');
+});
+
+test('V1-E3 B6 COMMAND_UNAVAILABLE 뒤 다시 읽은 키가 비활성이면 실패 표시 대신 짧은 사유를 보인다', async ({ page }) => {
+  const d = await open(page, {
+    profile: reasonProfile(),
+    reply: ({ method, path, n }) => {
+      if (method === 'GET' && path === '/api/v1/commands') return { body: { ok: true, commands: REASON_CMDS(n >= 2 ? {} : { available: true, reason: null }) } };
+      if (method === 'POST' && path === '/api/v1/press') return { status: 409, body: { ok: false, error: '서버문장', code: 'COMMAND_UNAVAILABLE' } };
+    },
+  });
+  await key(page, 'r1').click();
+  await expect(key(page, 'r1').locator('.key-state')).toHaveText('저장소 없음');
+  await expect(page.locator('.instruction')).toContainText('Mac 메뉴바');
+  expect(presses(d)).toHaveLength(1);
+});
+
+test('V1-E3 B7 조회를 늦춘 채 키를 3번 눌러도 조회는 1건이고, 늦은 응답이 바뀐 프로파일을 덮지 않는다', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const studio = { ...profileOf({ name: 'Studio', pages: 1 }), id: uuidN(77) };
+  const d = await open(page, {
+    profile: reasonProfile(),
+    profiles: [{ id: PID, name: 'VS Code', adapter: 'vscode' }, { id: studio.id, name: 'Studio', adapter: 'studio-one' }],
+    reply: ({ method, path, n }) => {
+      if (method === 'GET' && path === '/api/v1/commands') return n === 2 ? { gate, body: { ok: true, commands: REASON_CMDS({ available: true, reason: null }) } } : undefined;
+      if (method === 'GET' && path === `/api/v1/profiles/${studio.id}`) return { body: { ok: true, profile: studio } };
+    },
+  });
+  await expect(key(page, 'r1')).toBeVisible();
+  expect(commandCalls(d)).toHaveLength(1);
+  for (let i = 0; i < 3; i++) await key(page, 'r1').click({ force: true });
+  await expect.poll(() => commandCalls(d).length).toBe(2);
+  await page.getByRole('button', { name: /편집 모드/ }).click(); // 편집 진입도 같은 조회를 기다린다
+  await page.locator('[data-f="profile"]').click();
+  await page.locator(`[data-act="profile-switch"][data-id="${studio.id}"]`).click();
+  await expect.poll(() => page.evaluate(() => S.profile.adapter)).toBe('studio-one');
+  const before = commandCalls(d).length;
+  const delayedCommands = page.waitForResponse((res) => res.url().includes('/api/v1/commands') && res.request().method() === 'GET');
+  release();
+  await delayedCommands;
+  expect(await page.evaluate(() => [S.profile.adapter, [...S.cmds.keys()].some((c) => c.startsWith('vscode.'))])).toEqual(['studio-one', false]);
+  expect(commandCalls(d).length - before).toBeLessThanOrEqual(1); // 다른 프로파일 전환 조회뿐이다
+  expect(presses(d)).toHaveLength(0);
+});
+
+test('V1-E3 B8 편집 진입 조회 응답이 입력 중에 와도 입력값·초점·커서가 유지되고 저장은 1건이다', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const d = await open(page, {
+    profile: reasonProfile('vscode.sync-remote', 'config'),
+    commands: REASON_CMDS({ available: true, reason: null }),
+    reply: ({ method, path, n }) => (method === 'GET' && path === '/api/v1/commands' && n === 2 ? { gate, body: { ok: true, commands: REASON_CMDS({ available: true, reason: null }) } } : undefined),
+  });
+  await page.getByRole('button', { name: /편집 모드/ }).click();
+  await page.locator('[data-act="cell"][data-i="0"]').click();
+  const input = page.locator('[data-f="label"]');
+  await input.click();
+  await input.pressSequentially('최신화 키');
+  await input.press('ArrowLeft');
+  const delayedCommands = page.waitForResponse((res) => res.url().includes('/api/v1/commands') && res.request().method() === 'GET');
+  release();
+  await delayedCommands;
+  await expect.poll(() => commandCalls(d).length).toBe(2);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('최신화 키');
+  expect(await input.evaluate((el) => el.selectionStart)).toBe(4);
+  await expect.poll(() => d.calls.filter((c) => c.method === 'PUT').length).toBe(1);
+});
+
+test('V1-E3 B8 편집 설정의 저장소 칸에 고를 저장소가 없으면 안내 한 줄을 보인다', async ({ page }) => {
+  await open(page, { profile: reasonProfile('vscode.sync-remote', null), commands: REASON_CMDS(), reply: reposReply(noRepos) });
+  await page.getByRole('button', { name: /편집 모드/ }).click();
+  await page.locator('[data-act="cell"][data-i="0"]').click();
+  await expect(page.locator('.settings .note')).toHaveText('쓸 수 있는 저장소가 없어요. Mac 메뉴바 → 저장소 → 저장소 추가…에서 git 폴더를 고르세요.');
 });

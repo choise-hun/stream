@@ -13,7 +13,7 @@ const TYPE_ICONS = { command: "command", folder: "folder", profile: "profile", p
 const S = {
   phase: "checking", slow: false, error: "", // checking·pair·connFail·loading·corrupt·noProfile·board
   code: "", pairBusy: false, pairMsg: "", pairErr: false,
-  profile: null, profiles: [], layout: null, device: detectDevice(), editDevice: null, cmds: new Map(), repos: null,
+  profile: null, profiles: [], layout: null, device: detectDevice(), editDevice: null, cmds: new Map(), repos: null, reposError: "",
   pageId: null, mode: "use", offline: false, hint: "", run: {}, modal: null, focus: "",
   sel: null, armed: false, swap: false, undo: null, menu: "", // "" | "page"(페이지·폴더 ⋯) | "profile"(프로파일 메뉴) / 편집 모드(edit.js)
   folderId: null, folderRet: "", draft: null, groupsOpen: { basic: true, bundle: false, device: false }, // 폴더·설정 입력 중간값·동작 목록 펼침(actions.js)
@@ -106,17 +106,37 @@ async function loadAll(attempt = 0) {
 // 명령 목록과 저장소 목록(④). 저장소 목록이 손상이면 저장소가 필요한 버튼만 "연결 안 됨"이 된다.
 async function fetchCommands(profile) {
   const c = await call("GET", `/api/v1/commands?adapter=${encodeURIComponent(profile.adapter)}`);
-  const out = { cmds: new Map((c.body.commands || []).map((x) => [x.cid, x])), repos: null };
+  const out = { ok: c.status === 200, cmds: new Map((c.body.commands || []).map((x) => [x.cid, x])), repos: null, reposError: "" };
   if (profile.adapter === "vscode") {
     const r = await call("GET", "/api/v1/repos");
     out.repos = r.status === 200 ? new Map((r.body.repos || []).map((x) => [x.repoId, x.name])) : null;
+    out.reposError = r.status === 200 ? "" : String(r.body.error || "저장소 목록을 읽지 못했어요.");
   }
   return out;
 }
+let cmdsSeq = 0, cmdsInflight = null;
 async function loadCommands() {
   const profile = S.profile;
-  const commands = await fetchCommands(profile);
-  if (S.profile === profile) Object.assign(S, commands);
+  ++cmdsSeq;
+  const { cmds, repos, reposError } = await fetchCommands(profile);
+  if (S.profile === profile) Object.assign(S, { cmds, repos, reposError });
+}
+// 명령·저장소 목록만 다시 읽는다(E3-D6). 배치·선택·저장 상태는 건드리지 않고, 자동 실행하지 않는다.
+function refreshCommands() {
+  if (S.phase !== "board" || S.offline || S.profile?.adapter !== "vscode") return Promise.resolve();
+  if (cmdsInflight) return cmdsInflight; // 연타로 조회가 쌓이지 않게 한다
+  const profile = S.profile, seq = ++cmdsSeq;
+  const task = guard(async () => {
+    const got = await fetchCommands(profile);
+    if (S.profile !== profile || cmdsSeq !== seq || S.phase !== "board") return; // 늦은 응답은 버린다
+    if (!got.ok) return; // 기존 목록 유지
+    S.cmds = got.cmds; S.repos = got.repos; S.reposError = got.reposError;
+    const el = document.activeElement;
+    if (S.mode === "edit" && el && root.contains(el) && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return; // 입력 중에는 그리지 않는다
+    render();
+  }, () => { if (S.profile === profile) goOffline(); }).finally(() => { if (cmdsInflight === task) cmdsInflight = null; });
+  cmdsInflight = task;
+  return task;
 }
 // 배치를 다시 읽는다(③). 자동으로 다시 실행하지 않는다.
 async function reloadLayout() {
@@ -174,11 +194,24 @@ function disabledInfo(b) {
   if (S.offline) return { text: "PC 연결 끊김", reason: "에이전트에 연결되지 않았어요. 다시 연결하세요." };
   if (a.type === "command") {
     const cmd = S.cmds.get(a.cid);
-    if (!cmd || !cmd.available) return { text: "연결 안 됨", reason: "이 PC에서 지금 쓸 수 없는 명령이에요." };
+    if (!cmd || !cmd.available) return unavailableInfo(cmd);
     if (S.profile.adapter === "vscode" && a.repoId && !(S.repos && S.repos.has(a.repoId))) return { text: "연결 안 됨", reason: "고른 저장소를 이 PC에서 찾을 수 없어요." };
-    if (cmd.needsRepo === true && !a.repoId) return { text: "연결 안 됨", reason: "버튼에서 저장소를 먼저 고르세요." };
+    if (cmd.needsRepo === true && !a.repoId) return { text: "저장소 미선택", reason: "편집 모드에서 이 버튼의 저장소를 고르세요." };
   }
   return null;
+}
+
+const NO_REPOS_TEXT = "쓸 수 있는 저장소가 없어요. Mac 메뉴바 → 저장소 → 저장소 추가…에서 git 폴더를 고르세요.";
+const REASONS = {
+  CLI_OR_SKILL_MISSING: { text: "도구 미설치", reason: "PR 리뷰에 필요한 도구(gh·AI CLI·pr-review-fix 스킬) 중 이 PC에 없는 것이 있어요. 설치한 뒤 다시 누르세요." },
+  CONFIG_DIR_MISSING: { text: "config 없음", reason: "PC에 ~/config 폴더(또는 SDS_CONFIG_DIR)가 없어 실행할 수 없어요. 폴더를 준비한 뒤 다시 누르세요." },
+};
+// 명령을 쓸 수 없는 사유(E3b §5.2). reason이 없거나 모르는 코드면 일반 문구다.
+function unavailableInfo(cmd) {
+  const code = cmd && cmd.reason;
+  if (code === "NO_REPOS") return S.reposError ? { text: "연결 안 됨", reason: S.reposError } : { text: "저장소 없음", reason: NO_REPOS_TEXT };
+  if (typeof code === "string" && Object.hasOwn(REASONS, code)) return REASONS[code];
+  return { text: "연결 안 됨", reason: "이 PC에서 지금 쓸 수 없는 명령이에요." };
 }
 
 // ---------- 실행 ----------
@@ -190,7 +223,11 @@ async function press(id, confirmToken) {
   const b = findButton(id);
   if (!b) return;
   const off = disabledInfo(b);
-  if (off) { S.hint = off.reason; return render(); }
+  if (off) {
+    S.hint = off.reason; render();
+    if (b.action.type === "command") await recheckHint(id, off.reason);
+    return;
+  }
   if (S.run[id]?.state === "busy" && !confirmToken) return; // 같은 키 연타 방지(S-14)
   if (DEVICE_ONLY.includes(b.action.type)) return pressDevice(b); // 기기 동작은 서버로 보내지 않는다
   S.hint = "";
@@ -235,9 +272,30 @@ async function settle(id, mine, status, body, wasConfirm) {
     if (code === "STEP_FAILED") fail(`${body.failedStep}단계 실패`, body.error);
     else fail(FAIL_TEXT[code] || "실행 실패", code === "LAYOUT_CONFLICT" || code === "NOT_FOUND" ? "배치가 바뀌어 최신 배치를 불러왔어요. 다시 누르세요." : body.error);
     if (code === "LAYOUT_CONFLICT" || code === "NOT_FOUND") reloadLayout();
-    if (code === "COMMAND_UNAVAILABLE" || code === "ADAPTER_MISMATCH") guard(async () => { await loadCommands(); render(); }, goOffline);
+    if (code === "COMMAND_UNAVAILABLE" || code === "ADAPTER_MISMATCH") unavailableRecheck(id, mine);
   }
   render();
+}
+
+// 실행이 COMMAND_UNAVAILABLE로 거절되면 목록을 다시 읽고, 키가 비활성이면 짧은 사유를 보인다(실패 표시를 지운다).
+async function unavailableRecheck(id, mine) {
+  if (S.profile.adapter !== "vscode") return guard(async () => { await loadCommands(); render(); }, goOffline); // 사유가 없는 어댑터는 기존 그대로
+  await refreshCommands();
+  const b = findButton(id);
+  const off = b && b.action.type === "command" ? disabledInfo(b) : null;
+  if (!off || S.run[id] !== mine) return;
+  delete S.run[id]; S.hint = off.reason; render();
+}
+// 비활성 키를 누른 뒤 목록을 다시 읽어 안내를 새 사유로 바꾼다. 풀렸어도 자동 실행하지 않는다.
+async function recheckHint(id, shown) {
+  const profile = S.profile;
+  await refreshCommands();
+  if (S.profile !== profile || S.hint !== shown) return; // 그 사이 다른 안내로 바뀌었다
+  const b = findButton(id);
+  if (!b) return;
+  const off = disabledInfo(b);
+  const next = off ? off.reason : "이제 쓸 수 있어요. 다시 누르세요.";
+  if (next !== shown) { S.hint = next; render(); }
 }
 
 // Git 진행(⑦): 1초마다 확인한다.

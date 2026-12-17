@@ -877,3 +877,50 @@ test('DEF-020 push 대상이 PR 저장소가 아니거나 원격 브랜치가 �
     assert.equal(git(w.stream.origin, 'rev-parse', 'topic'), mode === 'rewound' ? base : w.state.head);
   }
 });
+
+
+// ---------- V1-E3 B1·B2: 연결 안 됨 사유(reason) ----------
+function reasonAdapter({ repos = 1, config = true, bash = true, skill = true, tools = true, platform = 'darwin', workTreeCalls } = {}) {
+  const list = Array.from({ length: repos }, (_, i) => ({ repoId: `r${i}`, name: `r${i}`, path: path.resolve(`/x/r${i}`) }));
+  const configDir = path.resolve('/x/config');
+  const bashPath = path.resolve('/x/bash');
+  return createVscodeAdapter({
+    git: { isWorkTree: () => true, isActive: () => false }, loadRepos: () => ({ repos: list }),
+    configDir, bashPath,
+    exists: (f) => (f === configDir ? config : f === bashPath ? bash : f.endsWith('SKILL.md') ? skill : true),
+    isWorkTree: () => { if (workTreeCalls) workTreeCalls.n++; return true; },
+    hasCommand: () => tools, platform, log: quiet, env: {}, homeDir: path.resolve('/home/u'),
+  });
+}
+const reasons = (adapter) => Object.fromEntries(adapter.commands().filter((c) => !c.cid.startsWith('vscode.key.')).map((c) => [c.cid, [c.available, c.reason]]));
+const REVIEWS = ['vscode.review-pr.codex', 'vscode.review-pr.claude', 'vscode.review-pr.gemini'];
+
+test('V1-E3 B1 사유는 저장소 → 도구/config 순으로 정하고 available은 바꾸지 않는다', () => {
+  const ok = reasons(reasonAdapter());
+  for (const [cid, v] of Object.entries(ok)) assert.deepEqual(v, [true, null], cid);
+  const none = reasons(reasonAdapter({ repos: 0 }));
+  assert.deepEqual(none['vscode.sync-remote'], [false, 'NO_REPOS']);
+  assert.deepEqual(none['vscode.save-config'], [true, null], '저장소가 필요 없는 명령');
+  for (const cid of REVIEWS) assert.deepEqual(none[cid], [false, 'NO_REPOS']);
+  const noConfig = reasons(reasonAdapter({ config: false }));
+  assert.deepEqual(noConfig['vscode.sync-remote'], [false, 'CONFIG_DIR_MISSING']);
+  assert.deepEqual(noConfig['vscode.save-config'], [false, 'CONFIG_DIR_MISSING']);
+  assert.deepEqual(reasons(reasonAdapter({ repos: 0, config: false }))['vscode.sync-remote'], [false, 'NO_REPOS'], '저장소를 먼저 알린다');
+  assert.deepEqual(reasons(reasonAdapter({ bash: false }))['vscode.sync-remote'], [false, null], 'bash 없음은 설명 코드가 없다');
+  for (const variant of [{ skill: false }, { tools: false }]) {
+    const r = reasons(reasonAdapter(variant));
+    for (const cid of REVIEWS) assert.deepEqual(r[cid], [false, 'CLI_OR_SKILL_MISSING'], JSON.stringify(variant));
+  }
+  assert.deepEqual(reasons(reasonAdapter({ repos: 0, tools: false }))[REVIEWS[0]], [false, 'NO_REPOS'], '저장소 우선');
+  for (const cid of REVIEWS) assert.deepEqual(reasons(reasonAdapter({ platform: 'linux', tools: false }))[cid], [false, null], 'Mac이 아니면 코드가 없다');
+  for (const c of reasonAdapter({ repos: 0, config: false, tools: false }).commands()) {
+    assert.ok(c.reason === null || typeof c.reason === 'string');
+    if (c.available) assert.equal(c.reason, null);
+  }
+});
+
+test('V1-E3 B2 commands() 한 번에 작업 트리 검사는 저장소 수만큼만 돈다', () => {
+  const workTreeCalls = { n: 0 };
+  reasonAdapter({ repos: 2, workTreeCalls }).commands();
+  assert.equal(workTreeCalls.n, 2);
+});

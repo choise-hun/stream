@@ -1158,7 +1158,13 @@ test('C2b VS Code 프로파일 만들기와 최신화 누르기: 202 runId → �
   assert.deepEqual([stale.status, stale.json.code], [409, 'COMMAND_UNAVAILABLE']);
   assert.deepEqual((await api('GET', '/repos')).json, { ok: true, repos: [] });
   const commands = await api('GET', '/commands?adapter=vscode');
-  assert.equal(commands.json.commands.find((c) => c.cid === 'vscode.sync-remote').available, false);
+  const moved = commands.json.commands.find((c) => c.cid === 'vscode.sync-remote');
+  assert.equal(moved.available, false);
+  assert.equal(moved.reason, 'NO_REPOS', 'V1-E3 B3 저장소가 이동하면 사유가 NO_REPOS다');
+  fs.writeFileSync(path.join(ctx.dataDir, 'repos.json'), '{ broken');
+  assert.deepEqual([(await api('GET', '/repos')).status, (await api('GET', '/repos')).json.code], [500, 'STORAGE_CORRUPT'], '손상 응답은 그대로다');
+  assert.equal((await api('GET', '/commands?adapter=vscode')).json.commands.find((c) => c.cid === 'vscode.sync-remote').reason, 'NO_REPOS');
+  fs.writeFileSync(path.join(ctx.dataDir, 'repos.json'), JSON.stringify({ version: 1, repos: [{ repoId: 'main', name: '메인', path: repoDir }] }));
   assert.equal(gitCalls.length, 2, '사용할 수 없는 저장소에서는 Git 작업을 시작하지 않는다');
 
   configError = Object.assign(new Error('timeout fixture'), { killed: true, signal: 'SIGTERM' });
