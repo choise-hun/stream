@@ -96,15 +96,18 @@ function newAction(type) {
 
 // ---------- 동작 목록(Q1-A: 3그룹, 기본만 펼침) ----------
 // 열린 설정은 항상 하나다(E3-D8). 동작을 들고 있으면 그 동작 아래에 안내, 아니면 선택한 칸의 동작 아래에 설정.
-function settingsHost() {
-  if (S.armed) return { type: S.armed, form: false, html: '<div class="settings" role="group" aria-label="넣을 칸 안내" data-align-group="actionslot:left,width"><p class="note">넣을 칸을 고르세요.</p></div>' };
-  const b = selectedButton();
-  return b ? { type: b.action.type, form: true, html: settingsForm(b) } : null;
-}
 const listedType = (t) => ACTION_GROUPS.some((g) => g.types.includes(t)) && !(t === "hotkeySwitch" && isVscode());
+const groupOf = (t) => ACTION_GROUPS.find((g) => g.types.includes(t));
+function settingsHost() {
+  if (S.armed) return { type: S.armed, form: false, visible: true, html: '<div class="settings" role="group" aria-label="넣을 칸 안내" data-align-group="actionslot:left,width"><p class="note">넣을 칸을 고르세요.</p></div>' };
+  const b = selectedButton();
+  if (!b) return null;
+  const visible = !listedType(b.action.type) || !!S.groupsOpen[groupOf(b.action.type)?.id];
+  return { type: b.action.type, form: true, visible, html: settingsForm(b, visible) };
+}
 // 칸을 고르거나 배치·동작을 들 때: 그 동작의 그룹을 펼치고 한 번만 화면 안으로 가져온다
 function revealAction(type) {
-  const g = ACTION_GROUPS.find((x) => x.types.includes(type));
+  const g = groupOf(type);
   if (g) S.groupsOpen[g.id] = true;
   S.reveal = true;
 }
@@ -119,7 +122,14 @@ function actionListView(host) {
   return groups + (host && !listedType(host.type) ? host.html : ""); // 모르는 종류: 설정을 잃지 않게 맨 아래에 둔다
 }
 // 접기·펼치기 상태는 다시 그려도 유지한다(toggle은 거품이 일지 않아 캡처로 받는다)
-document.addEventListener("toggle", (e) => { const d = e.target; if (d.classList?.contains("agroup")) S.groupsOpen[d.dataset.group] = d.open; }, true);
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!d.classList?.contains("agroup")) return;
+  const id = d.dataset.group;
+  if (Boolean(S.groupsOpen[id]) === d.open) return;
+  S.groupsOpen[id] = d.open;
+  if (S.mode === "edit" && selectedButton()) render();
+}, true);
 
 // ---------- 설정 폼 (사이드바) ----------
 const selectField = (label, change, options, cur) => {

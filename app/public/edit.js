@@ -419,7 +419,7 @@ function editKeyView(b, i) {
   if (!b) return `<button class="key empty" type="button" aria-label="${i + 1}번 빈 칸" ${common}></button>`;
   return `<button class="key" type="button" ${common}>${iconSvg(TYPE_ICONS[b.action.type] || "action")}<span class="key-copy"><strong>${esc(keyName(b))}</strong></span></button>`;
 }
-function settingsForm(b) {
+function settingsForm(b, showSave = true) {
   const i = S.sel.i, a = b.action, cmd = S.cmds.get(a.cid);
   let extra = actionForm(b);
   if (a.type === "command") {
@@ -435,12 +435,12 @@ function settingsForm(b) {
   }
   return `<div class="settings" role="group" aria-labelledby="sel-title" data-align-group="actionslot:left,width"><p class="sel-title" id="sel-title">${i + 1}번 칸 · ${esc(TYPE_NAMES[a.type] || a.type)}</p>
     <label>버튼 이름<input data-input="label" data-f="label" maxlength="40" placeholder="${esc(keyName({ ...b, label: "" }))}" value="${esc(b.label || "")}"></label>${extra}
-    <button type="button" data-act="swap" data-f="swap" aria-pressed="${S.swap}">자리 바꾸기</button><button type="button" data-act="clear" data-f="clear">비우기</button><div class="save-status" aria-live="polite">${saveView()}</div></div>`;
+    <button type="button" data-act="swap" data-f="swap" aria-pressed="${S.swap}">자리 바꾸기</button><button type="button" data-act="clear" data-f="clear">비우기</button>${showSave ? `<div class="save-status" aria-live="polite">${saveView()}</div>` : ""}</div>`;
 }
 function paletteView() {
   const host = settingsHost();
   const note = host ? "" : selectedGroup() ? `<p class="sel-note">${S.sel.i + 1}번 칸 · 비어 있어요</p>` : '<p class="sel-note">칸을 누르면 설정이 나와요.</p>';
-  const tail = host?.form ? "" : `<div class="save-status" aria-live="polite">${saveView()}</div>`; // 저장 줄은 항상 하나(E3-D9)
+  const tail = host?.form && host.visible ? "" : `<div class="save-status" aria-live="polite">${saveView()}</div>`; // 저장 줄은 항상 하나(E3-D9)
   return `<aside class="palette" aria-label="편집 사이드바" data-align-group="deck:top"><h3>동작</h3>
     ${note}${actionListView(host)}${tail}</aside>`;
 }

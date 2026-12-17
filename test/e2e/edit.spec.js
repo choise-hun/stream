@@ -506,3 +506,15 @@ test('V1-E3 C7 편집에는 상태 띠와 덮개가 있고, 사용 모드로 접
   await page.locator('[data-act="key"][data-id="b1"]').click();
   await expect.poll(() => pressCalls(d).length).toBe(1);
 });
+
+test('V1-E3 리뷰: 열린 설정의 동작 그룹을 접어도 저장 실패·복구 버튼이 사이드바 아래에 보인다', async ({ page }) => {
+  await open(page, putReply(() => ({ status: 500, body: { ok: false, error: '디스크가 가득 찼어요.' } })));
+  await cell(page, 0).click();
+  await page.locator('[data-f="label"]').fill('x');
+  await expect(page.locator('.settings .save-status')).toContainText('저장에 실패했어요');
+  await page.locator('.agroup[data-group="basic"] > summary').click();
+  await expect(page.locator('.palette > .save-status')).toBeVisible();
+  await expect(page.locator('.palette > .save-status')).toContainText('저장에 실패했어요');
+  await expect(page.locator('.palette > .save-status').getByRole('button', { name: '다시 저장' })).toBeVisible();
+  await expect(page.locator('.save-status')).toHaveCount(1);
+});
