@@ -8,11 +8,11 @@
 
 | 파일 | 구분 | 내용 |
 | --- | --- | --- |
-| `app/public/actions.js` | 수정 | `settingsHost()`·`revealAction()`·`actionListView(host)`로 열린 설정을 동작 버튼 바로 다음 형제로 배치, `aria-expanded` 및 `actionslot:left,width` 정렬 그룹 적용, 모르는 종류는 목록 맨 아래 배치 |
-| `app/public/edit.js` | 수정 | `settingsForm()`에 `role="group"`·`aria-labelledby="sel-title"`·설정 안 `.save-status` 배치, `paletteView()`에서 `h3 버튼 설정` 제거·`.sel-note`·저장 줄 1개 유지, 칸 선택·배치·들기 시 그룹 펼침 |
+| `app/public/actions.js` | 수정 | `settingsHost()`·`revealAction()`·`actionListView(host)`로 열린 설정을 동작 버튼 바로 다음 형제로 배치, `aria-expanded` 및 `actionslot:left,width` 정렬 그룹 적용, 모르는 종류는 목록 맨 아래 배치. 리뷰 반영: 열린 그룹 토글 시 상태 재렌더 및 저장 줄 가시성 판정 |
+| `app/public/edit.js` | 수정 | `settingsForm()`에 `role="group"`·`aria-labelledby="sel-title"`·설정 안 `.save-status` 배치, `paletteView()`에서 `h3 버튼 설정` 제거·`.sel-note`·저장 줄 1개 유지, 칸 선택·배치·들기 시 그룹 펼침. 리뷰 반영: 열린 그룹이 접혀 있으면 `.save-status`를 사이드바 아래로 이동 |
 | `app/public/app.js` | 수정 | 편집 상태 띠 `.instruction.band` 기본 문구(`편집 중 — 칸을 눌러 설정 (실행 안 됨)`), `render()`에서 `S.reveal` 1회성 `scrollIntoView({ block: "nearest" })` |
 | `app/public/style.css` | 수정 | `--edit-veil` 토큰, `.is-edit .surface` `isolation: isolate` 및 `::before` 덮개(`pointer-events: none`), 선택한 칸·상태 띠·알림 `z-index: 1`, `.instruction.band`·`.settings`·열림 `▾` 스타일 |
-| `test/e2e/edit.spec.js` | 수정 | C1~C7 E2E 7개 추가 |
+| `test/e2e/edit.spec.js` | 수정 | C1~C7 E2E 7개 + 리뷰 반영 회귀(그룹 접힘 시 저장 상태 노출) 1개 추가 |
 | `test/e2e/layout/deck.spec.js` | 수정 | `editDeviceGroup`·`editArmed` 상태 추가(C8, 2상태 × 4개 폭) |
 
 ## 2. 검증 결과
@@ -25,8 +25,8 @@
 | 타깃 E2E (시니어 실행) | `PW_WORKERS=3 npx playwright test test/e2e/edit.spec.js test/e2e/actions.spec.js test/e2e/layout/deck.spec.js test/e2e/deck.spec.js` | 175개 통과, 실패 0 (신규 C1~C7 7개, 레이아웃 신규 2상태 × 4폭 포함) |
 | 4개 폭 스크린샷 점검 (주니어 실행) | `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/deck.spec.js` | 73개 통과; `edit`·`editDeviceGroup`·`editArmed`·`editConflict`의 1280·1150·768·390px 캡처에서 설정 위치·덮개·상태 띠·138px 사이드바 넘침 없음 확인 |
 | 로컬 서버 실동작 점검 (주니어 실행) | `DRY_RUN=1 PORT=38762 node app/server.js` + Playwright | 실제 서버 페어링 후 편집 진입 상태 띠, 동작 아래 설정 열림, 동작 들기/재눌러 복귀, 768×600 뷰포트 내 설정 노출, 사용 모드 복귀 시 띠 제거 확인 |
-| **전체 단위 회귀 (주니어 실행)** | `npm test` (`node --test test/*.test.js`) | 171개 통과, 실패 0, 건너뜀 0 |
-| **전체 E2E 회귀 (주니어 실행)** | `npm run test:e2e` (`playwright test`) | 201개 통과, 실패 0 |
+| **전체 단위 회귀 (주니어 실행)** | `npm test` (`node --test test/*.test.js`) | 171개 통과, 실패 0, 건너뜀 0 (리뷰 수정 후 재확인) |
+| **전체 E2E 회귀 (주니어 실행)** | `npm run test:e2e` (`playwright test`) | 202개 통과, 실패 0 (리뷰 회귀 포함 재확인) |
 
 ## 3. 미실행 및 제한 사항
 
@@ -35,7 +35,10 @@
 
 ## 4. PR · CI · 리뷰 확인
 
-- **PR:** 작성 중 (PR 생성·`bash ~/config/bin/pr-wait.sh` 확인 후 갱신 예정)
+- **PR:** [PR #27](https://github.com/choise-hun/stream/pull/27) (`feat/v1-e3c-edit-ui` → `main`)
+- **CI:** 초회 커밋(`dd166e0`) 체크 20개 통과(대기 0·실패 0). 리뷰 수정 반영 후 재검증 진행.
+- **리뷰 판정:**
+  - `app/public/edit.js:443` (`chatgpt-codex-connector[bot]` P2 — 열린 설정 그룹이 접혀 있을 때 `.save-status`가 숨겨져 오류·복구 버튼이 가려짐): **반영** — `actions.js`(`settingsHost()` 가시성 판정 및 `toggle` 시 `render()`), `edit.js`(`showSave`에 따라 설정 안 또는 사이드바 맨 아래에 `.save-status` 1개 유지) 수정 및 `test/e2e/edit.spec.js` 회귀 테스트 추가.
 
 ## 5. 흐름 점검 (F1~F5)
 
