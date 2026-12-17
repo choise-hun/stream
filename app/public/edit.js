@@ -185,6 +185,7 @@ function editCell(i) {
   }
   if (S.armed && !b) return place(i, S.armed);
   S.armed = false; S.hint = ""; S.draft = null; S.sel = { groupId: g.id, i };
+  if (b) revealAction(b.action.type);
   S.focus = `[data-f="cell:${i}"]`;
   render();
 }
@@ -196,6 +197,7 @@ function place(i, type = "command") {
   touch(); ensure(g, i);
   g.slots[i] = { id: makeId("b", takenIds(S.layout)), label: "", action: made.action };
   S.sel = { groupId: g.id, i }; S.draft = null; S.focus = '[data-f="label"]';
+  revealAction(type);
   if (made.note) S.hint = made.note;
   markDirty(); render();
 }
@@ -203,6 +205,7 @@ function armAction(type = "command") {
   S.swap = false;
   if (selectedGroup() && !selectedButton()) return place(S.sel.i, type);
   S.armed = S.armed === type ? false : type; S.hint = S.armed ? "넣을 칸을 고르세요." : "";
+  if (S.armed) revealAction(type);
   render();
 }
 function clearCell() {
@@ -430,16 +433,16 @@ function settingsForm(b) {
       if (!S.repos || !S.repos.size) extra += `<p class="note" role="status">${esc(S.reposError || NO_REPOS_TEXT)}</p>`;
     }
   }
-  return `<div class="settings"><p class="sel-title">${i + 1}번 칸 · ${esc(TYPE_NAMES[a.type] || a.type)}</p>
+  return `<div class="settings" role="group" aria-labelledby="sel-title" data-align-group="actionslot:left,width"><p class="sel-title" id="sel-title">${i + 1}번 칸 · ${esc(TYPE_NAMES[a.type] || a.type)}</p>
     <label>버튼 이름<input data-input="label" data-f="label" maxlength="40" placeholder="${esc(keyName({ ...b, label: "" }))}" value="${esc(b.label || "")}"></label>${extra}
-    <button type="button" data-act="swap" data-f="swap" aria-pressed="${S.swap}">자리 바꾸기</button><button type="button" data-act="clear" data-f="clear">비우기</button></div>`;
+    <button type="button" data-act="swap" data-f="swap" aria-pressed="${S.swap}">자리 바꾸기</button><button type="button" data-act="clear" data-f="clear">비우기</button><div class="save-status" aria-live="polite">${saveView()}</div></div>`;
 }
 function paletteView() {
-  const b = selectedButton();
-  const body = b ? settingsForm(b) : selectedGroup() ? `<p>${S.sel.i + 1}번 칸 · 비어 있어요</p>` : "<p>칸을 누르면 설정이 나와요.</p>";
+  const host = settingsHost();
+  const note = host ? "" : selectedGroup() ? `<p class="sel-note">${S.sel.i + 1}번 칸 · 비어 있어요</p>` : '<p class="sel-note">칸을 누르면 설정이 나와요.</p>';
+  const tail = host?.form ? "" : `<div class="save-status" aria-live="polite">${saveView()}</div>`; // 저장 줄은 항상 하나(E3-D9)
   return `<aside class="palette" aria-label="편집 사이드바" data-align-group="deck:top"><h3>동작</h3>
-    ${actionListView()}
-    <h3>버튼 설정</h3>${body}<div class="save-status" aria-live="polite">${saveView()}</div></aside>`;
+    ${note}${actionListView(host)}${tail}</aside>`;
 }
 
 const dlgClose = (locked) => iconBtn("close", "닫기", "modal-close", locked ? "disabled" : "").replace('data-f="modal-close"', 'data-f="close"');

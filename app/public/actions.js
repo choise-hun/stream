@@ -95,14 +95,28 @@ function newAction(type) {
 }
 
 // ---------- 동작 목록(Q1-A: 3그룹, 기본만 펼침) ----------
-function actionListView() {
-  return ACTION_GROUPS.map((g) => {
+// 열린 설정은 항상 하나다(E3-D8). 동작을 들고 있으면 그 동작 아래에 안내, 아니면 선택한 칸의 동작 아래에 설정.
+function settingsHost() {
+  if (S.armed) return { type: S.armed, form: false, html: '<div class="settings" role="group" aria-label="넣을 칸 안내" data-align-group="actionslot:left,width"><p class="note">넣을 칸을 고르세요.</p></div>' };
+  const b = selectedButton();
+  return b ? { type: b.action.type, form: true, html: settingsForm(b) } : null;
+}
+const listedType = (t) => ACTION_GROUPS.some((g) => g.types.includes(t)) && !(t === "hotkeySwitch" && isVscode());
+// 칸을 고르거나 배치·동작을 들 때: 그 동작의 그룹을 펼치고 한 번만 화면 안으로 가져온다
+function revealAction(type) {
+  const g = ACTION_GROUPS.find((x) => x.types.includes(type));
+  if (g) S.groupsOpen[g.id] = true;
+  S.reveal = true;
+}
+function actionListView(host) {
+  const groups = ACTION_GROUPS.map((g) => {
     const items = g.types.filter((t) => !(t === "hotkeySwitch" && isVscode())).map((t) => {
-      const off = t === "folder" && S.folderId;
-      return `<button type="button" class="action" data-act="arm" data-type="${t}" data-f="arm:${t}" aria-pressed="${S.armed === t}"${off ? ' disabled title="폴더 안에는 폴더를 넣을 수 없어요."' : ""}>${iconSvg(TYPE_ICONS[t])}${TYPE_NAMES[t]}</button>`;
+      const off = t === "folder" && S.folderId, open = host?.type === t;
+      return `<button type="button" class="action" data-act="arm" data-type="${t}" data-f="arm:${t}" aria-pressed="${S.armed === t}" aria-expanded="${open}"${open ? ' data-align-group="actionslot:left,width"' : ""}${off ? ' disabled title="폴더 안에는 폴더를 넣을 수 없어요."' : ""}>${iconSvg(TYPE_ICONS[t])}${TYPE_NAMES[t]}</button>${open ? host.html : ""}`;
     }).join("");
     return `<details class="agroup" data-group="${g.id}"${S.groupsOpen[g.id] ? " open" : ""}><summary>${g.name}</summary><div class="alist">${items}</div></details>`;
   }).join("");
+  return groups + (host && !listedType(host.type) ? host.html : ""); // 모르는 종류: 설정을 잃지 않게 맨 아래에 둔다
 }
 // 접기·펼치기 상태는 다시 그려도 유지한다(toggle은 거품이 일지 않아 캡처로 받는다)
 document.addEventListener("toggle", (e) => { const d = e.target; if (d.classList?.contains("agroup")) S.groupsOpen[d.dataset.group] = d.open; }, true);

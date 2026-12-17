@@ -417,3 +417,92 @@ test('리뷰3 페이지 이름 입력 중 배경 렌더가 일어나도 입력�
   await page.evaluate(() => render());
   await expect(page.locator('[data-f="name"]')).toHaveValue('쓰는 중');
 });
+
+// ---------- V1-E3c: 동작 아래 설정(a-A)·편집 덮개·상태 띠(b-A) ----------
+const pressCalls = (d) => d.calls.filter((c) => c.path === '/api/v1/press');
+
+test('V1-E3 C1 배치된 명령 칸을 고르면 설정이 `명령 실행` 버튼 바로 다음 형제로 열린다', async ({ page }) => {
+  await open(page);
+  await cell(page, 0).click();
+  await expect(page.locator('[data-f="arm:command"] + .settings')).toBeVisible();
+  await expect(page.locator('.settings')).toHaveCount(1);
+  await expect(page.locator('[data-f="arm:command"]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-f="arm:timer"]')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.sel-note')).toHaveCount(0); // 설정이 열려 있으면 선택 안내 줄은 없다
+  await expect(page.getByRole('heading', { name: '버튼 설정' })).toHaveCount(0);
+});
+
+test('V1-E3 C2 접힌 기기 그룹의 타이머 칸을 고르면 그룹이 펼쳐지고 설정이 화면 안에 보인다', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('details[data-group="device"]')).not.toHaveAttribute('open', '');
+  await cell(page, 4).click();
+  await expect(page.locator('details[data-group="device"]')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-f="arm:timer"] + .settings')).toBeInViewport();
+  await expect(page.locator('.settings')).toContainText('시간(초)');
+  // 직접 접은 그룹은 다음 선택 전까지 다시 펼치지 않는다(자동 저장 줄 갱신으로도)
+  await page.locator('[data-f="label"]').fill('t');
+  await page.locator('details[data-group="device"] summary').click();
+  await expect(page.locator('details[data-group="device"]')).not.toHaveAttribute('open', '');
+  await expect(status(page)).toContainText('저장됨');
+  await expect(page.locator('details[data-group="device"]')).not.toHaveAttribute('open', '');
+});
+
+test('V1-E3 C3 다른 동작을 들면 안내만 보이고, 같은 동작을 다시 누르면 원래 설정으로 돌아온다(배치 불변)', async ({ page }) => {
+  const d = await open(page);
+  await cell(page, 0).click();
+  await page.locator('[data-f="arm:website"]').click();
+  await expect(page.locator('.settings')).toHaveCount(1);
+  await expect(page.locator('[data-f="arm:website"] + .settings')).toHaveText('넣을 칸을 고르세요.');
+  await expect(page.locator('[data-f="label"]')).toHaveCount(0);
+  await expect(page.locator('.save-status')).toHaveCount(1); // 저장 줄은 사이드바 맨 아래 하나
+  await page.locator('[data-f="arm:website"]').click();
+  await expect(page.locator('[data-f="arm:command"] + .settings [data-f="label"]')).toBeVisible();
+  await expect(page.locator('.settings')).toHaveCount(1);
+  expect(puts(d)).toHaveLength(0);
+});
+
+test('V1-E3 C4 저장 실패는 열린 설정 안에 보이고 `.save-status`는 하나뿐이다', async ({ page }) => {
+  await open(page, putReply(() => ({ status: 500, body: { ok: false, error: '디스크가 가득 찼어요.' } })));
+  await cell(page, 0).click();
+  await page.locator('[data-f="label"]').fill('x');
+  await expect(page.locator('.settings .save-status')).toContainText('저장에 실패했어요');
+  await expect(page.locator('.settings').getByRole('button', { name: '다시 저장' })).toBeVisible();
+  await expect(page.locator('.save-status')).toHaveCount(1);
+});
+
+test('V1-E3 C5 덮개는 누름을 막지 않는다: 덮인 칸 선택·자리 바꾸기가 1회 누름으로 되고 키는 실행되지 않는다', async ({ page }) => {
+  const d = await open(page);
+  await cell(page, 0).click();
+  await expect(cell(page, 1)).not.toHaveAttribute('aria-pressed', 'true');
+  const veil = await page.locator('.surface').evaluate((el) => { const c = getComputedStyle(el, '::before'); return { bg: c.backgroundColor, pe: c.pointerEvents }; });
+  expect(veil).toEqual({ bg: 'rgba(29, 29, 31, 0.16)', pe: 'none' });
+  await cell(page, 1).click(); // 덮인 칸을 한 번 눌러 선택
+  await expect(cell(page, 1)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '자리 바꾸기' }).click();
+  await cell(page, 10).click(); // 덮인 빈 칸으로 자리 바꾸기
+  await expect.poll(() => puts(d).length).toBe(1);
+  expect(puts(d)[0].body.layout.pages[0].slots[10].id).toBe('b2');
+  expect(pressCalls(d)).toHaveLength(0);
+});
+
+test('V1-E3 C6 첫 줄 오른쪽 칸을 고른 채 페이지 `⋯` 메뉴를 열어도 항목이 칸에 가려지지 않고 눌린다', async ({ page }) => {
+  await open(page);
+  await cell(page, 3).click();
+  await page.getByRole('button', { name: '페이지 메뉴' }).click();
+  await page.getByRole('menuitem', { name: '페이지 이름 변경' }).click(); // 가려졌다면 클릭 대상 검사에서 실패한다
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('V1-E3 C7 편집에는 상태 띠와 덮개가 있고, 사용 모드로 접으면 사라지며 키가 실행된다', async ({ page }) => {
+  const d = await open(page);
+  await expect(page.locator('.instruction.band')).toHaveText('편집 중 — 칸을 눌러 설정 (실행 안 됨)');
+  await cell(page, 10).click();
+  await page.getByRole('button', { name: '명령 실행' }).click();
+  await expect(page.locator('.instruction.band')).toHaveText('편집 중 — 칸을 눌러 설정 (실행 안 됨)');
+  await page.getByRole('button', { name: /사용 모드/ }).click();
+  await expect(page.locator('.instruction')).toHaveCount(0);
+  const content = await page.locator('.surface').evaluate((el) => getComputedStyle(el, '::before').content);
+  expect(content).toBe('none');
+  await page.locator('[data-act="key"][data-id="b1"]').click();
+  await expect.poll(() => pressCalls(d).length).toBe(1);
+});

@@ -391,12 +391,12 @@ function boardView() {
   const edit = S.mode === "edit";
   const cells = Array.from({ length: cols * rows }, (_, i) => keyView(group?.slots[i] || null, i)).join("");
   const empty = !group || !group.slots.some(Boolean);
-  const hint = S.hint || (empty ? (inFolder ? (edit ? "이 폴더는 비어 있어요. 빈 칸을 누르고 동작을 고르세요." : "이 폴더는 비어 있어요. 사이드바를 열어 동작을 넣으세요.") : edit ? "빈 칸을 누르고 ‘명령 실행’을 고르세요." : "사이드바를 열어 첫 동작을 넣으세요.") : "");
+  const hint = S.hint || (empty ? (inFolder ? (edit ? "이 폴더는 비어 있어요. 빈 칸을 누르고 동작을 고르세요." : "이 폴더는 비어 있어요. 사이드바를 열어 동작을 넣으세요.") : edit ? "빈 칸을 누르고 ‘명령 실행’을 고르세요." : "사이드바를 열어 첫 동작을 넣으세요.") : edit ? "편집 중 — 칸을 눌러 설정 (실행 안 됨)" : "");
   const notice = (S.offline ? `<div class="notice"><span class="negative">에이전트에 연결되지 않았어요.</span><button type="button" data-act="reconnect" data-f="reconnect">다시 연결</button></div>` : "") + (edit ? undoView() : "");
   const tabs = S.layout.pages.map((p, i) => `<button type="button" title="${esc(p.name)}" aria-label="${esc(p.name)}" data-act="page" data-id="${esc(p.id)}" data-f="page:${esc(p.id)}"${p.id === page?.id ? ' aria-current="page"' : ""}>${String(i + 1).padStart(2, "0")}</button>`).join("");
   const pages = inFolder ? folderBar(edit) : `<nav class="pages" aria-label="페이지"${edit ? ' data-align-group="deck:top"' : ""}><div class="page-wrap"><button class="rail left" type="button" aria-label="이전 페이지 목록" title="이전 페이지 목록" data-act="rail-left" hidden>${iconSvg("chevL")}</button><div class="page-list">${tabs}</div><button class="rail right" type="button" aria-label="다음 페이지 목록" title="다음 페이지 목록" data-act="rail-right" hidden>${iconSvg("chevR")}</button></div>${edit ? pageTools() : ""}</nav>`;
   const palette = edit ? paletteView() : "";
-  return frame(`<div class="layout">${palette}<div class="work">${pages}<div class="surface">${notice}${hint ? `<p class="instruction" role="status">${esc(hint)}</p>` : ""}<div class="keys" style="--cols:${cols}" aria-label="버튼 격자">${cells}</div></div></div></div>`, true);
+  return frame(`<div class="layout">${palette}<div class="work">${pages}<div class="surface">${notice}${hint ? `<p class="instruction${edit ? " band" : ""}" role="status">${esc(hint)}</p>` : ""}<div class="keys" style="--cols:${cols}" aria-label="버튼 격자">${cells}</div></div></div></div>`, true);
 }
 function modalView() {
   const m = S.modal;
@@ -408,6 +408,7 @@ function modalView() {
 }
 
 function render() {
+  const reveal = S.reveal; S.reveal = false; // 칸 선택·배치·동작 들기 직후 한 번만 화면 안으로(자동 저장 렌더는 스크롤하지 않는다)
   const active = document.activeElement;
   const focusKey = active && root.contains(active) ? active.dataset.f : "";
   const caret = active && active.setSelectionRange && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
@@ -433,6 +434,7 @@ function render() {
   }
   const target = (S.focus && root.querySelector(S.focus)) || (focusKey ? [...root.querySelectorAll("[data-f]")].find((e) => e.dataset.f === focusKey) : null);
   S.focus = "";
+  if (reveal) { const st = root.querySelector(".palette .settings"); if (st) { st.scrollIntoView({ block: "nearest" }); st.previousElementSibling?.scrollIntoView({ block: "nearest" }); } }
   (target && !target.disabled ? target : root.querySelector(".dialog button:not(:disabled), .dialog input:not(:disabled)"))?.focus({ preventScroll: true });
   if (caret && target?.dataset.f === focusKey && target.setSelectionRange) try { target.setSelectionRange(...caret); } catch { /* 숫자 입력 등은 선택 범위가 없다 */ }
 }
