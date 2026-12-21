@@ -77,19 +77,19 @@
 
 ### 3.3 상태 판정 (`cid`마다, `mapping.json` 순서)
 
-`current` = P8 규칙의 현재 적용 Mac 키(없거나 형식 틀리면 `null`). `byName` = 이름이 일치하는 DAW 명령들의 보낼 수 있는 키 목록(서명 기준 중복 제거). `owner` = `current` 서명을 가진 DAW 명령들.
+`current` = P8 규칙의 현재 적용 Mac 키(없거나 형식 틀리면 `null`). `named` = 이름이 일치하는 DAW 명령들. `byName` = `named`의 보낼 수 있는 키 목록(서명 기준 중복 제거). `owner` = `current` 서명을 가진 DAW 명령들.
 
 | 순서 | 조건 | 상태 | 키 파일 |
 | --- | --- | --- | --- |
 | 1 | `mapping.json`에서 `cid` 중복이거나 `cid`가 문자열이 아님 | `skipped` | 그대로 |
 | 2 | `current`가 `byName`에 있다 | `matched` | 그대로 |
-| 3 | `byName`이 정확히 1개 | `changed` (`daw` = 그 키) | `mac` = `daw` |
-| 4 | `byName`이 2개 이상 | `ambiguous` | 그대로 |
+| 3 | `named`가 정확히 1개 명령이고 `byName`이 정확히 1개 | `changed` (`daw` = 그 키) | `mac` = `daw` |
+| 4 | `named`가 2개 이상 명령이고 `byName`이 1개 이상(보낼 수 없는 키만 가진 중복 이름 명령 포함), 또는 `byName`이 2개 이상 | `ambiguous` | 그대로 |
 | 5 | 이름 일치 명령은 있는데 보낼 수 있는 키가 0개, 보낼 수 없는 키만 있음 | `unsupported` | 그대로 |
 | 6 | `owner`가 1개 이상(다른 이름의 DAW 명령이 `current`를 씀) | `conflict` (+`dawCommand`, `suggest`) | 그대로 |
 | 7 | 그 밖 | `missing` (+`suggest`) | 그대로 |
 
-**앱 안 충돌:** 3번 결과 적용 뒤의 키가 다른 `cid`의 적용 뒤 키와 같으면 해당 `changed`를 모두 `app-conflict`로 바꾸고 쓰지 않는다(R8-5, C2-D5와 같은 기준).
+**앱 안 충돌:** 3번 결과 적용 뒤의 키가 다른 `cid`의 적용 뒤 키와 같으면 해당 `changed`를 모두 `app-conflict`로 바꾸고 쓰지 않는다(R8-5, C2-D5와 같은 기준). 거절된 `changed`는 원래 키(`current`)를 그대로 유지하므로 새 충돌을 만들 수 있다. 그래서 이 검사는 **더 거절할 항목이 없을 때까지 유지된 키 기준으로 반복**한다(예: A=X→Y, B=Y→Z, C=W→Z이면 1차에 B·C가 거절되고 B가 Y를 유지하므로 2차에 A도 거절).
 
 ### 3.4 추천 키 순서 (D7)
 
@@ -104,7 +104,7 @@
 | --- | --- | --- | --- |
 | `app/agent/adapters/studio-one-keyscheme.js` | 신규 | 1 | 파싱·대조·추천·적용(파일 I/O는 주입한 `fs`로) |
 | `app/agent/import-keys-cli.js` | 신규 | 1 | 명령줄 진입점. 인자 검사 → 위 모듈 호출 → 표준 출력에 JSON 한 줄 |
-| `test/keyscheme.test.js` | 신규 | 1 | §6 K1~K16 |
+| `test/keyscheme.test.js` | 신규 | 1 | §6 K1~K19 |
 | `test/fixtures/studio-one/sample.keyscheme` | 신규 | 1 | D9 합성 파일(G1에서 확인한 실제 구조를 따름) |
 | `macos/KeyImport.swift` | 신규 | 2 | CLI 실행(시간 제한 20초)·JSON 해석(`Codable`) |
 | `macos/DAWDeckMac.swift` | 수정 | 2 | 서버 관리 창 "Studio One 키" 줄, 파일 선택·미리보기·적용 알림 |
@@ -127,18 +127,19 @@ class KeyschemeError extends Error { code: string }
 ### 4.3 명령줄
 
 ```text
-node app/agent/import-keys-cli.js --keyscheme <파일> --mapping <mapping.json> --bindings <studio-one.json> [--apply]
+node app/agent/import-keys-cli.js --keyscheme <파일> --mapping <mapping.json> --bindings <studio-one.json> [--apply --fingerprint <미리보기 값>]
 ```
 
-- 인자는 이 네 개만. 경로는 그대로 `fs`로 연다(셸 없음). 종료 코드: 성공 0, 실패 1.
+- 인자는 이 다섯 개만(`--apply`와 `--fingerprint`는 함께만). 경로는 그대로 `fs`로 연다(셸 없음). 종료 코드: 성공 0, 실패 1.
 - 표준 출력은 항상 JSON 한 줄. 사람용 로그는 표준 오류로만.
+- **미리보기 고정:** 세 입력 파일(`.keyscheme`·`mapping.json`·키 파일; 키 파일이 없으면 "없음" 표시)을 각각 한 번만 읽어 그 바이트로 SHA-256 `fingerprint`를 만든다. `--apply`는 입력을 다시 읽어 값이 `--fingerprint`와 다르면 아무것도 쓰지 않고 `INPUT_CHANGED`로 끝낸다. 같으면 **검사에 쓴 그 바이트**로 계획을 세워 쓴다(검사와 계획 사이에 다시 읽지 않는다). 앱은 미리보기가 보여 준 값을 그대로 넘긴다.
 
 ### 4.4 출력 JSON (Node → Swift 내부 계약)
 
 성공:
 
 ```json
-{ "ok": true, "applied": false, "bindingsPath": "…/studio-one.json", "backupPath": null,
+{ "ok": true, "applied": false, "fingerprint": "<sha256 16진수 64자>", "bindingsPath": "…/studio-one.json", "backupPath": null,
   "summary": { "total": 118, "matched": 0, "changed": 0, "ambiguous": 0, "unsupported": 0, "conflict": 0, "missing": 0, "appConflict": 0, "skipped": 0 },
   "items": [ { "cid": "{…}", "name": "플러그인", "status": "changed", "current": "Command+Control+F19", "daw": "Command+Option+F19", "dawCommand": null, "suggest": null } ] }
 ```
@@ -152,7 +153,8 @@ node app/agent/import-keys-cli.js --keyscheme <파일> --mapping <mapping.json> 
 
 | 조건 | code | `error` 문구 |
 | --- | --- | --- |
-| 인자 누락·모르는 인자 | `INVALID_ARGS` | 사용법: --keyscheme --mapping --bindings [--apply] |
+| 인자 누락·모르는 인자·`--apply`와 `--fingerprint` 한쪽만 | `INVALID_ARGS` | 사용법: --keyscheme --mapping --bindings [--apply --fingerprint] |
+| `--apply` 때 입력 파일 지문이 미리보기와 다름 | `INPUT_CHANGED` | 미리보기 뒤에 파일이 바뀌었어요. 다시 미리보기를 하세요. |
 | `.keyscheme`를 읽을 수 없음 | `KEYSCHEME_UNREADABLE` | 키 파일을 열 수 없어요. 파일을 다시 고르세요. |
 | 5 MiB·명령 2만 개·속성 1,024자 초과 | `KEYSCHEME_TOO_LARGE` | 키 파일이 너무 커요. Studio One에서 내보낸 파일인지 확인하세요. |
 | XML 짝 불일치·`Command` 0개·`<!DOCTYPE`·모르는 엔티티 | `KEYSCHEME_INVALID` | Studio One 키 파일 형식이 아니에요. |
@@ -174,15 +176,17 @@ node app/agent/import-keys-cli.js --keyscheme <파일> --mapping <mapping.json> 
 | K5 | `Ctrl+Alt+F13`·`Command+Left Arrow` | `Control+Option+F13`/보낼 수 없는 키(서명 있음) | 수식 별칭 누락, 보낼 수 없는 키를 충돌 검사에서 빼먹음 |
 | K6 | 현재 키 = DAW 같은 이름 명령 키 | `matched`, 출력 `items`에 없음 | 일치 항목 덮어쓰기 |
 | K7 | DAW에서 같은 이름 명령이 다른 키 1개 | `changed`, 적용 후 `mac`만 바뀌고 `win`·다른 `cid`·모르는 필드 보존 | `win` 삭제, 파일 통째 재작성으로 남의 값 손실 |
-| K8 | 같은 이름 명령 2개, 다른 키 | `ambiguous`, 쓰지 않음 | 첫 번째를 임의 선택 |
+| K8 | 같은 이름 명령 2개, 다른 키 / 같은 이름 명령 2개 중 하나만 보낼 수 있는 키 | 둘 다 `ambiguous`, 쓰지 않음 | 첫 번째를 임의 선택, 키 없는 명령을 무시하고 유일한 키를 자동 채택 |
 | K9 | 현재 키를 다른 이름의 DAW 명령이 씀 | `conflict` + `dawCommand` + `suggest` | 다른 명령을 실행하는 키를 그대로 통과 |
 | K10 | DAW에 이름·키 모두 없음, 현재 키 비어 있음 | `missing`, `suggest` = 현재 키 | 추천을 키 파일에 씀 |
 | K11 | 두 `cid`의 `changed` 결과 키가 같음 | 둘 다 `app-conflict`, 쓰지 않음 | 앱 안 중복 키 생성(R8-5) |
+| K18 | 현재 A=X·B=Y·C=W, DAW 쪽 A=Y·B=Z·C=Z | B·C·A 모두 `app-conflict`, 쓰는 항목 0, 적용 후 키 파일에 중복 키 없음 | 거절 뒤 유지된 키와의 연쇄 충돌(1회 검사) |
 | K12 | 추천 후보가 DAW·다른 `cid`에 일부 사용 | §3.4 순서의 첫 빈 조합, 한 실행 안 추천 중복 없음 | 추천끼리 충돌 |
 | K13 | 키 파일 없음 → `--apply` | 새 파일 `{ version: 1, bindings }`, `backupPath: null` | 디렉터리 없을 때 실패 |
 | K14 | 손상 키 파일 → 미리보기·`--apply` | 둘 다 `BINDINGS_CORRUPT`, 파일 바이트 불변 | 손상 파일 덮어쓰기 |
 | K15 | `rename` 실패하는 가짜 `fs` | `WRITE_FAILED`, 원본 불변, `.tmp` 없음 | 반쯤 쓴 파일 |
-| K16 | CLI: 인자 누락·`--apply` 없음 | `INVALID_ARGS` 종료 1 / 키 파일 미변경·종료 0·표준 출력 JSON 한 줄 | 미리보기에서 쓰기 |
+| K16 | CLI: 인자 누락·`--apply`만(지문 없음)·`--apply` 없음 | `INVALID_ARGS` 종료 1 / 같음 / 키 파일 미변경·종료 0·표준 출력 JSON 한 줄·`fingerprint` 포함 | 미리보기에서 쓰기 |
+| K19 | 미리보기 지문을 받은 뒤 `.keyscheme`·`mapping.json`·키 파일 각각 1바이트 변경 → `--apply` | 각각 `INPUT_CHANGED`, 키 파일 바이트 불변 / 변경 없으면 정상 적용 | 확인한 계획과 다른 계획 적용 |
 | K17 | `studio-one-keyscheme.js` 소스 | `child_process`·`key-injector`·`vscode`·`fl-studio` 미참조 | 어댑터 경계 누수(H-ARCH-09) |
 
 S1K-1 실물 확인(Mac): G1 측정값 기록 + 실제 파일로 CLI 미리보기 1회(요약만 기록, 이름 목록은 결과 파일에 넣지 않음).
@@ -195,7 +199,7 @@ S1K-1 실물 확인(Mac): G1 측정값 기록 + 실제 파일로 CLI 미리보�
 | 상태 글 | 처음 `가져온 적 없음` / 실행 중 `읽는 중…`(버튼 비활성) / 적용 후 `마지막 적용: N개 바뀜 · HH:mm` |
 | 파일 선택 | `NSOpenPanel`, 확장자 `keyscheme`만, 시작 폴더 `~/Library/Application Support/Fender/Studio Pro 8/`(없으면 홈). 취소 = 아무 일 없음 |
 | 미리보기 | `NSAlert` 제목 `키 가져오기 미리보기`, 본문 `바뀜 N · 그대로 N · DAW에 없음 N · 다른 명령이 씀 N · 고를 수 없음 N · 보낼 수 없음 N`, 보조 뷰(스크롤 텍스트, 최대 높이 240pt)에 `matched` 외 항목 `이름 — 상태 — 현재 → DAW / 추천` 한 줄씩. 버튼: `changed` > 0이면 `적용`·`취소`, 아니면 `닫기` |
-| 적용 | `--apply` 재실행 → 성공 알림 `N개 키를 바꿨어요. 이전 파일은 studio-one.json.bak에 남겼어요.` + 서버 로그 한 줄. 서버 재시작 없음(P5) |
+| 적용 | 미리보기가 준 `fingerprint`를 붙여 `--apply` 재실행(`INPUT_CHANGED`면 "다시 미리보기" 알림) → 성공 알림 `N개 키를 바꿨어요. 이전 파일은 studio-one.json.bak에 남겼어요.` + 서버 로그 한 줄. 서버 재시작 없음(P5) |
 | 실패 | §5 `error` 문구를 그대로 `NSAlert`로 |
 | 매핑 없음 | `resolvedMappingPath`가 없으면 버튼 비활성 + 상태 글 `mapping.json이 없어 가져올 수 없어요` |
 
