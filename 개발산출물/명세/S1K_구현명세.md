@@ -82,7 +82,8 @@
 | 순서 | 조건 | 상태 | 키 파일 |
 | --- | --- | --- | --- |
 | 1 | `mapping.json`에서 `cid` 중복이거나 `cid`가 문자열이 아님 | `skipped` | 그대로 |
-| 2 | `current`가 `byName`에 있다 | `matched` | 그대로 |
+| 2 | `current`가 `byName`에 있고, 그 키를 `named` 밖의 다른 DAW 명령이 쓰지 않음(매핑 밖 명령 포함, 서명 기준) | `matched` | 그대로 |
+| 2-1 | `current`가 `byName`에 있지만 `named` 밖의 다른 DAW 명령도 그 키를 씀 | `conflict` (`daw` = `current`, `dawCommand` = 그 명령, `suggest`) | 그대로 |
 | 3 | `named`가 정확히 1개 명령이고 `byName`이 정확히 1개이며, 그 키를 `named` 밖의 다른 DAW 명령이 쓰지 않음(`mapping.json`에 없는 명령 포함, 서명 기준) | `changed` (`daw` = 그 키) | `mac` = `daw` |
 | 3-1 | 위와 같지만 그 키를 `named` 밖의 다른 DAW 명령이 씀 | `conflict` (`daw` = 그 키, `dawCommand` = 그 명령, `suggest`) | 그대로 |
 | 4 | `named`가 2개 이상 명령이고 `byName`이 1개 이상(보낼 수 없는 키만 가진 중복 이름 명령 포함), 또는 `byName`이 2개 이상 | `ambiguous` | 그대로 |
@@ -175,7 +176,7 @@ node app/agent/import-keys-cli.js --keyscheme <파일> --mapping <mapping.json> 
 | K3 | `<!DOCTYPE`·`&ext;`·닫는 태그 누락·`Command` 0개 | 각각 `KEYSCHEME_INVALID` | 외부 엔티티 확장, 망가진 파일 통과 |
 | K4 | 5 MiB+1 바이트, 명령 20,001개 | `KEYSCHEME_TOO_LARGE` | 거대 입력 처리 |
 | K5 | `Ctrl+Alt+F13`·`Command+Left Arrow` | `Control+Option+F13`/보낼 수 없는 키(서명 있음) | 수식 별칭 누락, 보낼 수 없는 키를 충돌 검사에서 빼먹음 |
-| K6 | 현재 키 = DAW 같은 이름 명령 키 | `matched`, 출력 `items`에 없음 | 일치 항목 덮어쓰기 |
+| K6 | 현재 키 = DAW 같은 이름 명령 키 / 같은 키를 매핑 밖 DAW 명령도 씀 | `matched`, 출력 `items`에 없음 / `conflict`(`dawCommand` = 그 명령), `items`에 있음 | 일치 항목 덮어쓰기, 공유 키를 조용히 통과 |
 | K7 | DAW에서 같은 이름 명령이 다른 키 1개 | `changed`, 적용 후 `mac`만 바뀌고 `win`·다른 `cid`·모르는 필드 보존 | `win` 삭제, 파일 통째 재작성으로 남의 값 손실 |
 | K8 | 같은 이름 명령 2개, 다른 키 / 같은 이름 명령 2개 중 하나만 보낼 수 있는 키 | 둘 다 `ambiguous`, 쓰지 않음 | 첫 번째를 임의 선택, 키 없는 명령을 무시하고 유일한 키를 자동 채택 |
 | K9 | 현재 키를 다른 이름의 DAW 명령이 씀 / 현재 A=X, DAW A=Y·B=Y(B는 `mapping.json`에 없음) | `conflict` + `dawCommand` + `suggest` (둘 다, 후자는 B가 `dawCommand`, 쓰지 않음) | 다른 명령을 실행하는 키를 그대로 통과, 매핑 밖 명령과의 공유 키 채택 |
