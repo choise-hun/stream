@@ -83,7 +83,8 @@
 | --- | --- | --- | --- |
 | 1 | `mapping.json`에서 `cid` 중복이거나 `cid`가 문자열이 아님 | `skipped` | 그대로 |
 | 2 | `current`가 `byName`에 있다 | `matched` | 그대로 |
-| 3 | `named`가 정확히 1개 명령이고 `byName`이 정확히 1개 | `changed` (`daw` = 그 키) | `mac` = `daw` |
+| 3 | `named`가 정확히 1개 명령이고 `byName`이 정확히 1개이며, 그 키를 `named` 밖의 다른 DAW 명령이 쓰지 않음(`mapping.json`에 없는 명령 포함, 서명 기준) | `changed` (`daw` = 그 키) | `mac` = `daw` |
+| 3-1 | 위와 같지만 그 키를 `named` 밖의 다른 DAW 명령이 씀 | `conflict` (`daw` = 그 키, `dawCommand` = 그 명령, `suggest`) | 그대로 |
 | 4 | `named`가 2개 이상 명령이고 `byName`이 1개 이상(보낼 수 없는 키만 가진 중복 이름 명령 포함), 또는 `byName`이 2개 이상 | `ambiguous` | 그대로 |
 | 5 | 이름 일치 명령은 있는데 보낼 수 있는 키가 0개, 보낼 수 없는 키만 있음 | `unsupported` | 그대로 |
 | 6 | `owner`가 1개 이상(다른 이름의 DAW 명령이 `current`를 씀) | `conflict` (+`dawCommand`, `suggest`) | 그대로 |
@@ -177,7 +178,7 @@ node app/agent/import-keys-cli.js --keyscheme <파일> --mapping <mapping.json> 
 | K6 | 현재 키 = DAW 같은 이름 명령 키 | `matched`, 출력 `items`에 없음 | 일치 항목 덮어쓰기 |
 | K7 | DAW에서 같은 이름 명령이 다른 키 1개 | `changed`, 적용 후 `mac`만 바뀌고 `win`·다른 `cid`·모르는 필드 보존 | `win` 삭제, 파일 통째 재작성으로 남의 값 손실 |
 | K8 | 같은 이름 명령 2개, 다른 키 / 같은 이름 명령 2개 중 하나만 보낼 수 있는 키 | 둘 다 `ambiguous`, 쓰지 않음 | 첫 번째를 임의 선택, 키 없는 명령을 무시하고 유일한 키를 자동 채택 |
-| K9 | 현재 키를 다른 이름의 DAW 명령이 씀 | `conflict` + `dawCommand` + `suggest` | 다른 명령을 실행하는 키를 그대로 통과 |
+| K9 | 현재 키를 다른 이름의 DAW 명령이 씀 / 현재 A=X, DAW A=Y·B=Y(B는 `mapping.json`에 없음) | `conflict` + `dawCommand` + `suggest` (둘 다, 후자는 B가 `dawCommand`, 쓰지 않음) | 다른 명령을 실행하는 키를 그대로 통과, 매핑 밖 명령과의 공유 키 채택 |
 | K10 | DAW에 이름·키 모두 없음, 현재 키 비어 있음 | `missing`, `suggest` = 현재 키 | 추천을 키 파일에 씀 |
 | K11 | 두 `cid`의 `changed` 결과 키가 같음 | 둘 다 `app-conflict`, 쓰지 않음 | 앱 안 중복 키 생성(R8-5) |
 | K18 | 현재 A=X·B=Y·C=W, DAW 쪽 A=Y·B=Z·C=Z | B·C·A 모두 `app-conflict`, 쓰는 항목 0, 적용 후 키 파일에 중복 키 없음 | 거절 뒤 유지된 키와의 연쇄 충돌(1회 검사) |
